@@ -1,0 +1,85 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # Název jobu "ci" je povinný check v ochraně větve main. Neměnit bez úpravy ochrany.
+  ci:
+    name: ci
+    runs-on: ubuntu-latest
+    env:
+      DATABASE_URL: postgresql://ci:ci@localhost:5432/ci?schema=public
+      TZ: Europe/Prague
+
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: ci
+          POSTGRES_PASSWORD: ci
+          POSTGRES_DB: ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+
+    steps:
+      - uses: actions/checkout@v4
+
+      # Do fáze 1 v repozitáři ještě není aplikace; kroky níže se přeskočí.
+      - name: Detect app
+        id: app
+        run: |
+          echo "exists=$([ -f package.json ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
+          echo "e2e=$([ -f playwright.config.ts ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/setup-node@v4
+        if: steps.app.outputs.exists == 'true'
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install
+        if: steps.app.outputs.exists == 'true'
+        run: npm ci
+
+      - name: Lint
+        if: steps.app.outputs.exists == 'true'
+        run: npm run lint
+
+      - name: Build
+        if: steps.app.outputs.exists == 'true'
+        run: npm run build
+
+      - name: Migrate test database
+        if: steps.app.outputs.exists == 'true'
+        run: npm run db:migrate:deploy --if-present
+
+      - name: Unit tests
+        if: steps.app.outputs.exists == 'true'
+        run: npm test
+
+      - name: Install Playwright browsers
+        if: steps.app.outputs.e2e == 'true'
+        run: npx playwright install --with-deps chromium
+
+      - name: E2E (Playwright)
+        if: steps.app.outputs.e2e == 'true'
+        run: npm run e2e
+
+      - uses: actions/upload-artifact@v4
+        if: failure() && steps.app.outputs.e2e == 'true'
+        with:
+          name: playwright-report
+          path: playwright-report/
+          retention-days: 7

@@ -1,0 +1,43 @@
+name: User story
+description: Dodatelná změna z plánu fáze (jeden PR)
+labels: [story]
+body:
+  - type: textarea
+    id: story
+    attributes:
+      label: User story
+      description: Kdo / co / proč.
+      placeholder: Jako prodavačka chci najít dnešní objednávku podle kódu nebo telefonu, abych ji vydala do 5 s.
+    validations:
+      required: true
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: Akceptační kritéria
+      description: Ověřitelná testem nebo v prohlížeči. Každé jako checkbox.
+      placeholder: |
+        - [ ] Vyhledání podle kódu K7P2 vrátí objednávku
+        - [ ] Vyhledání podle části telefonu funguje
+    validations:
+      required: true
+  - type: textarea
+    id: ui
+    attributes:
+      label: UI scénáře
+      description: URL, viewport (mobil/tablet), kroky, očekávaný výsledek. Prázdné, pokud se UI nemění.
+  - type: checkboxes
+    id: rules
+    attributes:
+      label: Dotčená doménová pravidla (CLAUDE.md, sekce 4)
+      options:
+        - label: 1 Uzávěrka
+        - label: 2 Kapacita (transakce se zámkem)
+        - label: 3 Dostupnost
+        - label: 4 Stavy objednávky
+        - label: 5 Plán výroby
+        - label: 6 Kód rezervace
+        - label: 7 Čas (Europe/Prague) a peníze (haléře)
+  - type: textarea
+    id: notes
+    attributes:
+      label: Poznámky / mimo rozsah

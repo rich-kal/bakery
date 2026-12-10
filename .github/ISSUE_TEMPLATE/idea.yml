@@ -1,0 +1,16 @@
+name: Nápad
+description: Nápad mimo aktuální rozsah (backlog dalšího rozvoje)
+labels: [idea, phase-2]
+body:
+  - type: textarea
+    id: idea
+    attributes:
+      label: Nápad
+      description: Co a jaký problém pekárny to řeší.
+    validations:
+      required: true
+  - type: textarea
+    id: why-not-now
+    attributes:
+      label: Proč ne teď
+      description: Náklady, riziko, závislosti.

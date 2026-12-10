@@ -155,6 +155,8 @@ Interní: `POST /api/auth/login|logout`, `GET /api/me`, `GET/POST/PATCH /api/ord
 
 Pracuj po fázích. **Na začátku každé fáze napiš krátký plán a počkej na schválení.** Malé commity s jasnou zprávou. Po každé fázi spusť testy a lint.
 
+**Proces (agenti, PR, review, UI testy) je v [`docs/process.md`](docs/process.md). Dodržuj ho.** Zkráceně: zadání práce jsou GitHub Issues (milestone = fáze, board Pekárna MVP), agent začne jen issue s labelem `ready`. Každá změna jde přes větev a PR s `Closes #<issue>`, nad PR běží CI, `/review` (agent `reviewer`) a u UI `/ui-test` (agent `ui-tester`). Merguje jen vlastník. Do `main` nikdy nepushuj přímo.
+
 1. **Kostra**: monorepo, NestJS + Prisma + Postgres v Dockeru, Angular app, OpenAPI → klient, CI skripty (`lint`, `test`, `build`).
 2. **Doména a API**: model, migrace, seed, doménová pravidla + unit testy (uzávěrka, kapacita v transakci, plán výroby).
 3. **Zákaznická objednávka**: mobilní flow, potvrzení, storno odkazem.
