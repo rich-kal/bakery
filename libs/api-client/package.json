@@ -1,0 +1,10 @@
+{
+  "name": "@pekarna/api-client",
+  "version": "0.0.0",
+  "private": true,
+  "scripts": {
+    "lint": "echo \"@pekarna/api-client: zatím není co lintovat\"",
+    "test": "echo \"@pekarna/api-client: zatím nejsou testy\"",
+    "build": "echo \"@pekarna/api-client: klient se zatím negeneruje\""
+  }
+}

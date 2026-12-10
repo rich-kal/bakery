@@ -1,0 +1,31 @@
+# Jen pro lokální vývoj: PostgreSQL 17 (stejná hlavní verze jako na serveru a v CI).
+# Produkce Docker nepoužívá (pm2 + Apache, CLAUDE.md sekce 9).
+#   docker compose up -d     spustí databázi
+#   docker compose down      zastaví ji (data zůstanou ve volume)
+#   docker compose down -v   smaže i data
+# Port na hostu je 5432; když je obsazený, nastav POSTGRES_PORT v .env (a uprav DATABASE_URL).
+name: pekarna
+
+services:
+  postgres:
+    image: postgres:17-alpine
+    container_name: pekarna-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-pekarna}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-pekarna}
+      POSTGRES_DB: ${POSTGRES_DB:-pekarna}
+      TZ: Europe/Prague
+      PGTZ: Europe/Prague
+    ports:
+      - '${POSTGRES_PORT:-5432}:5432'
+    volumes:
+      - pekarna-pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}']
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+volumes:
+  pekarna-pgdata:
