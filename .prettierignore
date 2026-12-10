@@ -1,0 +1,16 @@
+node_modules/
+dist/
+coverage/
+.angular/
+playwright-report/
+test-results/
+package-lock.json
+libs/api-client/src/generated/
+.claude/worktrees/
+
+# Procesní dokumentace a pokyny pro agenty: ručně psaný text, formátování neřídí Prettier.
+.claude/
+CLAUDE.md
+docs/
+.github/pull_request_template.md
+.github/ISSUE_TEMPLATE/
