@@ -1,0 +1,13 @@
+// Prisma schéma API. Doménový model (CLAUDE.md sekce 6) přijde ve Fázi 2.
+// Připojení k DB je v prisma.config.ts (DATABASE_URL).
+
+generator client {
+  provider     = "prisma-client"
+  output       = "../src/generated/prisma"
+  moduleFormat        = "esm"
+  importFileExtension = "js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
