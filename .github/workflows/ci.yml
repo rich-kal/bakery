@@ -53,6 +53,19 @@ jobs:
         if: steps.app.outputs.exists == 'true'
         run: npm ci
 
+      # Commitnutý openapi.json a klient musí odpovídat aktuálnímu API (generuje se bez DB a bez serveru).
+      - name: OpenAPI spec a klient bez driftu
+        if: steps.app.outputs.exists == 'true'
+        run: |
+          npm run api:spec
+          npm run api:client
+          if [ -n "$(git status --porcelain -- libs/api-client)" ]; then
+            git status --short -- libs/api-client
+            git diff -- libs/api-client
+            echo "::error::openapi.json nebo klient neodpovídá API. Spusť 'npm run api:spec && npm run api:client' a commitni výsledek."
+            exit 1
+          fi
+
       - name: Lint
         if: steps.app.outputs.exists == 'true'
         run: npm run lint

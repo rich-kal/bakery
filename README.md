@@ -24,16 +24,18 @@ Databázi zastavíš `docker compose down` (data zůstanou ve volume `pekarna_pe
 
 ### Skripty
 
-| Příkaz                      | Co dělá                                                 |
-| --------------------------- | ------------------------------------------------------- |
-| `npm run dev`               | vývojové servery API a webu paralelně                   |
-| `npm run lint`              | ESLint + kontrola formátování Prettierem + lint balíčků |
-| `npm test`                  | unit testy všech balíčků                                |
-| `npm run build`             | build všech balíčků                                     |
-| `npm run db:migrate:deploy` | aplikuje databázové migrace                             |
-| `npm run format`            | přeformátuje repo Prettierem                            |
+| Příkaz                      | Co dělá                                                       |
+| --------------------------- | ------------------------------------------------------------- |
+| `npm run dev`               | vývojové servery API a webu paralelně                         |
+| `npm run lint`              | ESLint + kontrola formátování Prettierem + lint balíčků       |
+| `npm test`                  | unit testy všech balíčků                                      |
+| `npm run build`             | build všech balíčků                                           |
+| `npm run db:migrate:deploy` | aplikuje databázové migrace                                   |
+| `npm run api:spec`          | zapíše OpenAPI dokument do `libs/api-client/openapi.json`     |
+| `npm run api:client`        | vygeneruje Angular klienta do `libs/api-client/src/generated` |
+| `npm run format`            | přeformátuje repo Prettierem                                  |
 
-Stejné kroky (`npm ci`, `lint`, `build`, `db:migrate:deploy`, `test`) běží v CI ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)).
+Stejné kroky (`npm ci`, `lint`, `build`, `db:migrate:deploy`, `test`) běží v CI ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)), navíc kontrola, že commitnutý OpenAPI dokument a klient odpovídají API (viz níže).
 
 ### Struktura
 
@@ -67,6 +69,24 @@ npm run db:migrate:dev -w @pekarna/api # nová migrace po změně prisma/schema.
 - **Logování**: pino (`nestjs-pino`), JSON při `NODE_ENV=production`, jinak čitelný výstup. Korelační ID se přebírá z hlavičky `x-request-id` (jinak se vygeneruje UUID), vrací se v odpovědi a je v `req.id` každého logu požadavku. Hlavičky `authorization` a `cookie` se v logu skrývají.
 - **Prisma Client** se generuje do `apps/api/src/generated` (necommituje se) automaticky v `lint`, `test`, `build` i `dev`.
 - **Testy** (Vitest + Supertest): test `/api/ready` proti skutečné DB běží jen s nastaveným `DATABASE_URL` (v CI vždy).
+
+### Typovaný klient API (`libs/api-client`)
+
+Web volá API jen přes klienta generovaného z OpenAPI (API-first), žádné ruční `HttpClient` volání `/api`. Změna API, která rozbije frontend, tak spadne při buildu webu nebo v CI.
+
+Postup při změně API (nový endpoint, DTO, `@ApiOperation`, `@ApiOkResponse` …):
+
+```bash
+npm run api:spec     # NestJS → libs/api-client/openapi.json (bez serveru a bez DB)
+npm run api:client   # openapi.json → libs/api-client/src/generated (ng-openapi-gen)
+git add libs/api-client && git commit
+```
+
+- `openapi.json` i vygenerovaný klient se **commitují**, aby byl diff API vidět v PR. Soubory v `src/generated/` se ručně neupravují.
+- `api:spec` sestaví Nest aplikaci v režimu `preview` (moduly a metadata bez instancí providerů), takže nepotřebuje databázi ani síť. Výstup je deterministický.
+- CI krok _OpenAPI spec a klient bez driftu_ oba skripty spustí znovu a selže, když se výsledek liší od commitu. Stejnou kontrolu specu dělá i unit test API (`apps/api/test/openapi.spec.ts`).
+- Každá operace má mít `operationId` (`@ApiOperation({ operationId: 'getHealth' })`) a typovanou odpověď (DTO s `@ApiProperty` + `@ApiOkResponse({ type })`), jinak klient dostane nečitelné názvy metod nebo `any`.
+- Použití ve webu: `import { HealthService } from '@pekarna/api-client'` (balíček z workspace, Angular ho kompiluje ze zdrojů přes `paths` v [`apps/web/tsconfig.json`](apps/web/tsconfig.json)); `provideHttpClient` a `provideApiConfiguration('')` jsou v `app.config.ts`.
 
 ### Web (`apps/web`)
 
