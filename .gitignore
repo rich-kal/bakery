@@ -1,0 +1,13 @@
+node_modules/
+dist/
+.angular/
+coverage/
+.env
+.env.*
+!.env.example
+.DS_Store
+.idea/
+.claude/settings.local.json
+.claude/worktrees/
+playwright-report/
+test-results/
