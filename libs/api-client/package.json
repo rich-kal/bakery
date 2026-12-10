@@ -2,9 +2,25 @@
   "name": "@pekarna/api-client",
   "version": "0.0.0",
   "private": true,
+  "description": "Typovaný Angular klient Pekárna API generovaný z openapi.json (ng-openapi-gen)",
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": {
+      "types": "./src/index.ts",
+      "default": "./src/index.ts"
+    }
+  },
   "scripts": {
-    "lint": "echo \"@pekarna/api-client: zatím není co lintovat\"",
-    "test": "echo \"@pekarna/api-client: zatím nejsou testy\"",
-    "build": "echo \"@pekarna/api-client: klient se zatím negeneruje\""
+    "generate": "ng-openapi-gen -c ng-openapi-gen.json",
+    "lint": "tsc -p tsconfig.json"
+  },
+  "peerDependencies": {
+    "@angular/common": "^22.0.0",
+    "@angular/core": "^22.0.0",
+    "rxjs": "^7.8.0"
+  },
+  "devDependencies": {
+    "ng-openapi-gen": "^1.1.0"
   }
 }
