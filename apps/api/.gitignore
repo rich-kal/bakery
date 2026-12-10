@@ -1,0 +1,2 @@
+# Prisma Client se generuje (`npm run generate`), necommituje se.
+src/generated/
