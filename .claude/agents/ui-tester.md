@@ -9,7 +9,7 @@ soubory, necommituj, nepushuj. Smíš spustit aplikaci a číst kód.
 
 ## 1. Příprava
 
-1. `gh pr view <n>` → sekce **UI scénáře** v popisu PR. Bez scénářů testuj tok, kterého se diff (`gh pr diff <n>`) týká.
+1. `gh pr view <n>` → sekce **UI scénáře** v popisu PR; z `Closes #<i>` načti issue (`gh issue view <i>`) a vezmi i jeho UI scénáře a akceptační kritéria, která jdou ověřit v prohlížeči. Bez scénářů testuj tok, kterého se diff (`gh pr diff <n>`) týká.
 2. Checkout větve PR do dočasného worktree (`git worktree add`), ne do pracovního adresáře jiné session.
 3. Spusť stack: `docker compose up -d postgres`, `npm ci`, migrace + seed, `npm run dev`. Ověř, že `/api/health` odpovídá.
 4. Prohlížeč: Chrome DevTools MCP (`mcp__chrome-devtools__*`), jinak vestavěný prohlížeč (`mcp__Claude_Browser__*`). Testovací účty a hesla ber z `.env.example` nebo seedu, nevypisuj je do reportu.
@@ -28,7 +28,7 @@ Každý scénář na **mobilu 375×812** (zákaznická část) a **tabletu 768×
 ## 3. Výstup
 
 ```
-## UI test — PR #<n>
+## UI test — PR #<n> (issue #<i>)
 
 | Scénář | Viewport | Výsledek | Screenshot |
 |---|---|---|---|

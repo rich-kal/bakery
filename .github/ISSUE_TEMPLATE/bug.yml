@@ -1,0 +1,24 @@
+name: Chyba
+description: Něco nefunguje, jak má
+labels: [bug]
+body:
+  - type: textarea
+    id: steps
+    attributes:
+      label: Kroky k reprodukci
+      placeholder: |
+        1. URL, viewport
+        2. …
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Očekávané vs. skutečné chování
+    validations:
+      required: true
+  - type: textarea
+    id: context
+    attributes:
+      label: Kontext
+      description: Prostředí (lokál / pekarna.berich.cz), screenshot, log, korelační ID.
