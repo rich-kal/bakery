@@ -11,7 +11,7 @@ Celý flow je vidět na GitHubu: **issue → schválení → větev → PR → C
 |---|---|
 | **Issues** | Jediný zdroj pravdy pro práci. Jedno issue = jedna dodatelná změna (user story, bug, nápad). |
 | **Milestones** | Jedna fáze = jeden milestone („Fáze 2: Doména a API“). Ukazuje průběh fáze v %. |
-| **Project board** [Pekárna MVP](https://github.com/users/rich-kal/projects) | Stav práce: Backlog → Ready → In progress → Review → Done. |
+| **Project board** [Pekárna MVP](https://github.com/users/rich-kal/projects/2) | Stav práce: Backlog → Ready → In progress → Review → Done. Přesun: [`scripts/board-status.sh`](../scripts/board-status.sh) `<issue> <stav>`; zavřené issue a mergnutý PR jdou do Done automaticky (workflows boardu). |
 | **Labels** | Typ, oblast a stav (viz níže). |
 | `CLAUDE.md` | Celkové zadání a pravidla. Issues z něj vznikají, nenahrazují ho. |
 
@@ -64,7 +64,7 @@ PR „Closes #<issue>“  (Review)
 ```
 
 1. **Plán fáze.** Orchestrátor spustí `/plan-phase N`: navrhne issues podle šablony *User story* do milestone fáze, bez labelu `ready`, a v chatu shrne pořadí a co může běžet paralelně.
-2. **Refinement.** Vlastník issues projde, upraví a schválí labelem `ready`. Bez `ready` agent na issue nesmí začít.
+2. **Refinement.** Vlastník issues projde, upraví a schválí labelem `ready` (orchestrátor je pak přesune na boardu do Ready). Bez `ready` agent na issue nesmí začít.
 3. **Implementace.** Jedno issue = jedna větev = jeden PR. Nezávislá issues mohou běžet paralelně, každé ve vlastním worktree; dva buildery nikdy nemění stejné soubory.
 4. **PR.** Builder spustí `npm run lint`, `npm test`, `npm run build`, otevře PR s `Closes #<issue>` a vyplní šablonu.
 5. **Kontroly.** CI běží automaticky. Orchestrátor spustí `/review <PR>` a u změn UI `/ui-test <PR>`; výsledky jdou jako komentáře do PR.

@@ -21,7 +21,8 @@ project=$(gh project list --owner "$OWNER" --format json \
 [ -n "$project" ] || { echo "Board „$PROJECT_TITLE“ nenalezen." >&2; exit 1; }
 
 project_id=$(gh project view "$project" --owner "$OWNER" --format json --jq .id)
-url=$(gh issue view "$number" --repo "$REPO" --json url --jq .url)
+# Endpoint issues vrací i PR, takže skript funguje pro obojí.
+url=$(gh api "repos/$REPO/issues/$number" --jq .html_url)
 
 # item-add je idempotentní: když položka existuje, vrátí její ID.
 item_id=$(gh project item-add "$project" --owner "$OWNER" --url "$url" --format json --jq .id)
