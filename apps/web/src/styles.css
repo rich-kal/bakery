@@ -1,0 +1,70 @@
+@import 'tailwindcss';
+
+/*
+ * Design tokeny – jediné místo, kde se definují barvy, písmo a rozměry.
+ * Tailwind z nich generuje utility (bg-surface, text-ink, min-h-touch, text-customer …).
+ * Kontrast textových barev vůči `surface` i `surface-raised` je ≥ 4.5:1 (WCAG AA), viz poznámky.
+ */
+@theme {
+  /* Barvy */
+  --color-surface: #fdf8f1; /* pozadí stránky (krémová) */
+  --color-surface-raised: #ffffff; /* karty, hlavička */
+  --color-ink: #1f1a17; /* hlavní text, kontrast ~16:1 */
+  --color-ink-muted: #57504a; /* vedlejší text, kontrast ~7.6:1 */
+  --color-brand: #7a3410; /* kůrka chleba: odkazy, tlačítka, kontrast ~9:1 */
+  --color-brand-strong: #5c260a; /* hover/aktivní stav */
+  --color-on-brand: #ffffff; /* text na brand pozadí */
+  --color-line: #d8cfc4; /* oddělovače (netextové) */
+  --color-focus: #1d4ed8; /* obrys focusu, odlišný od brand barvy */
+
+  /* Písmo */
+  --font-sans: system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+  --text-customer: 1.125rem; /* 18 px – základ zákaznické části */
+  --text-customer--line-height: 1.6;
+
+  /* Rozměry */
+  --spacing-touch: 2.75rem; /* 44 px – minimální dotykový cíl (min-h-touch, min-w-touch) */
+  --container-content: 40rem; /* šířka obsahu zákaznické části */
+}
+
+@layer base {
+  html {
+    /* 100 % = 16 px; respektuje zvětšení písma v prohlížeči. */
+    font-size: 100%;
+    -webkit-text-size-adjust: 100%;
+    text-size-adjust: 100%;
+  }
+
+  body {
+    @apply bg-surface font-sans text-base text-ink antialiased;
+    min-height: 100dvh;
+  }
+
+  a {
+    @apply text-brand underline underline-offset-4;
+  }
+
+  a:hover {
+    @apply text-brand-strong;
+  }
+
+  /* Viditelný focus pro klávesnici na všech interaktivních prvcích. */
+  :focus-visible {
+    outline: 3px solid var(--color-focus);
+    outline-offset: 3px;
+    border-radius: 0.25rem;
+  }
+}
+
+/* Tlačítko / odkaz ve tvaru tlačítka: cíl ≥ 44×44 px. */
+@utility btn {
+  @apply inline-flex min-h-touch min-w-touch items-center justify-center rounded-lg px-5 py-2 font-semibold no-underline;
+}
+
+@utility btn-primary {
+  @apply btn bg-brand text-on-brand hover:bg-brand-strong hover:text-on-brand;
+}
+
+@utility btn-secondary {
+  @apply btn border-2 border-brand bg-surface-raised text-brand hover:text-brand-strong;
+}

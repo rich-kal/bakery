@@ -8,11 +8,11 @@
     "libs/*"
   ],
   "engines": {
-    "node": ">=22 <23",
+    "node": ">=22.22.3 <23",
     "npm": ">=10"
   },
   "scripts": {
-    "dev": "npm run dev --workspaces --if-present",
+    "dev": "concurrently --names api,web --prefix-colors blue,magenta --kill-others-on-fail \"npm run dev -w @pekarna/api\" \"npm run dev -w @pekarna/web\"",
     "lint": "eslint . && prettier --check . && npm run lint --workspaces --if-present",
     "test": "npm run test --workspaces --if-present",
     "build": "npm run build --workspaces --if-present",
@@ -21,6 +21,7 @@
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
+    "concurrently": "^10.1.0",
     "eslint": "^10.16.0",
     "globals": "^17.15.0",
     "prettier": "^3.10.2",

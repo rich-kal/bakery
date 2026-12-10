@@ -1,0 +1,55 @@
+import { TestBed } from '@angular/core/testing';
+import { Title } from '@angular/platform-browser';
+import { provideRouter } from '@angular/router';
+import { RouterTestingHarness } from '@angular/router/testing';
+import { routes } from './app.routes';
+import { NotFound } from './not-found/not-found';
+
+describe('routing', () => {
+  let harness: RouterTestingHarness;
+
+  beforeEach(async () => {
+    TestBed.configureTestingModule({ providers: [provideRouter(routes)] });
+    harness = await RouterTestingHarness.create();
+  });
+
+  function heading(): string | undefined {
+    return (harness.routeNativeElement as HTMLElement | null)?.querySelector('h1')?.textContent?.trim();
+  }
+
+  it('/ vykreslí zákaznickou úvodní stránku', async () => {
+    await harness.navigateByUrl('/');
+
+    expect(harness.fixture.nativeElement.querySelector('app-customer-home')).not.toBeNull();
+    expect(heading()).toBe('Rezervace pečiva');
+    expect(TestBed.inject(Title).getTitle()).toBe('Pekárna – rezervace pečiva');
+  });
+
+  it('/admin vykreslí interní část', async () => {
+    await harness.navigateByUrl('/admin');
+
+    expect(harness.fixture.nativeElement.querySelector('app-admin-home')).not.toBeNull();
+    expect(harness.fixture.nativeElement.querySelector('app-customer-home')).toBeNull();
+    expect(heading()).toBe('Interní část');
+  });
+
+  it('neznámá adresa vykreslí českou stránku 404 s odkazem na úvod', async () => {
+    const page = await harness.navigateByUrl('/neexistuje', NotFound);
+
+    expect(page).toBeInstanceOf(NotFound);
+    expect(heading()).toBe('Stránka nenalezena');
+    const back = harness.fixture.nativeElement.querySelector('a[href="/"]') as HTMLAnchorElement | null;
+    expect(back?.textContent?.trim()).toBe('Zpět na úvodní stránku');
+  });
+
+  it('neznámá adresa pod /admin také skončí na 404', async () => {
+    await harness.navigateByUrl('/admin/neexistuje');
+
+    expect(heading()).toBe('Stránka nenalezena');
+  });
+
+  it('všechny kořenové routy se načítají líně', () => {
+    expect(routes.every((r) => r.loadChildren || r.loadComponent)).toBe(true);
+    expect(routes.map((r) => r.path)).toEqual(['admin', '', '**']);
+  });
+});
