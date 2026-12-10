@@ -115,14 +115,16 @@ Chyba nalezená mimo PR → issue *Bug*. Nápad mimo rozsah → issue *Nápad* s
 
 ## UI testování
 
-- **Lokálně (agent `ui-tester`)**: pustí stack (`docker compose up -d` + `npm run dev`), projde scénáře z issue a PR v prohlížeči přes Chrome DevTools MCP (headless) nebo vestavěný prohlížeč. Výstup: report jako komentář v PR, screenshoty mimo repozitář.
+- **Lokálně (agent `ui-tester`)**: pustí stack (`docker compose up -d` pro lokální Postgres + `npm run dev`), projde scénáře z issue a PR v prohlížeči přes Chrome DevTools MCP (headless) nebo vestavěný prohlížeč. Výstup: report jako komentář v PR, screenshoty mimo repozitář.
 - **V CI (Playwright)**: deterministický e2e test hlavního toku *zákazník objedná → objeví se ve výrobě → výdej odškrtne*, viewport mobilu i tabletu.
 
 Agent zkoumá a hledá, co test nepokryje; Playwright hlídá regresi.
 
 ## Nasazení
 
-Od fáze 7. Docker Compose (`postgres`, `api`, `web`) na stejném serveru jako beRich Journal, TLS přes stávající reverzní proxy. **Před jakoukoli změnou konfigurace serveru se agent zeptá vlastníka.** Tajemství jen v `.env` na serveru, nikdy v repozitáři.
+Od fáze 7, podrobně v `CLAUDE.md` sekce 9. Stejný server a stejný způsob jako beRich Journal a berich-td-server: **bez Dockeru**, API pod pm2 na `127.0.0.1`, web jako statický build za Apache vhostem (`/api` proxy), stávající PostgreSQL 17 s vlastní databází. Vhost a DNS mění admin serveru podle zadání v `docs/ops/`.
+
+Deploy: po merge do `main` vlastník spustí na serveru `scripts/deploy.sh`. **Před jakoukoli změnou serveru se agent zeptá vlastníka.** Tajemství jen v `.env` na serveru, nikdy v repozitáři.
 
 ## Co agenti nedělají
 
