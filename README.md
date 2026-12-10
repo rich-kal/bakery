@@ -45,6 +45,29 @@ libs/api-client    typovaný klient generovaný z OpenAPI
 
 Společná konfigurace: `tsconfig.base.json` (strict), `eslint.config.mjs` (flat config), `.prettierrc.json`.
 
+### API (`apps/api`)
+
+NestJS 12 (ESM) + Prisma 7 (driver adapter `pg`) nad PostgreSQL. Naslouchá na `HOST`:`PORT` z `.env` (výchozí `127.0.0.1:3200`), všechny cesty mají prefix `/api`.
+
+```bash
+npm run db:migrate:deploy              # aplikuje migrace (DATABASE_URL z .env)
+npm run dev -w @pekarna/api            # API s automatickým restartem
+npm run db:migrate:dev -w @pekarna/api # nová migrace po změně prisma/schema.prisma
+```
+
+| Endpoint             | Co vrací                                                            |
+| -------------------- | ------------------------------------------------------------------- |
+| `GET /api/health`    | `200 {"status":"ok"}`, když proces běží (bez dotazu do DB)          |
+| `GET /api/ready`     | `200 {"status":"ok"}`, když DB odpoví na `SELECT 1`, jinak `503`    |
+| `GET /api/docs`      | Swagger UI                                                          |
+| `GET /api/docs-json` | OpenAPI dokument (zdroj pro generovaného klienta `libs/api-client`) |
+
+- **Validace**: globální `ValidationPipe` (`whitelist`, `forbidNonWhitelisted`, `transform`); neznámé pole v těle požadavku vrátí 400.
+- **Bezpečnost**: `helmet`; CORS jen pro originy z `CORS_ORIGINS` (čárkami oddělený seznam).
+- **Logování**: pino (`nestjs-pino`), JSON při `NODE_ENV=production`, jinak čitelný výstup. Korelační ID se přebírá z hlavičky `x-request-id` (jinak se vygeneruje UUID), vrací se v odpovědi a je v `req.id` každého logu požadavku. Hlavičky `authorization` a `cookie` se v logu skrývají.
+- **Prisma Client** se generuje do `apps/api/src/generated` (necommituje se) automaticky v `lint`, `test`, `build` i `dev`.
+- **Testy** (Vitest + Supertest): test `/api/ready` proti skutečné DB běží jen s nastaveným `DATABASE_URL` (v CI vždy).
+
 ### Web (`apps/web`)
 
 - Angular 22: standalone komponenty, Signals, zoneless, bez NgModules a UI knihoven. Lazy routy `/` (zákazník) a `/admin` (interní část), neznámá adresa → česká 404.

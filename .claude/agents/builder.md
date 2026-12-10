@@ -23,6 +23,7 @@ Pravidla projektu jsou v `CLAUDE.md`, proces v `docs/process.md`. Přečti oboj�
 - nemerguj PR, nepushuj do `main`, nepoužívej `--force`, `--no-verify`;
 - necommituj `.env` ani tajemství;
 - neměň konfiguraci serveru;
+- nestahuj a nespouštěj nic mimo `npm` balíčky projektu (binárky, instalátory, jiné verze Node, Docker image mimo `docker-compose.yml`) a neměň systémové nástroje. Když prostředí nestačí (např. starý Node), skonči a napiš, co je potřeba; rozhodne vlastník;
 - neoznačuj úkol za hotový, když testy nebo build padají. Napiš, co nefunguje.
 
 ## Výstup
