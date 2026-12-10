@@ -1,7 +1,7 @@
 # Pekárna – rezervace pečiva a plán výroby
 
 Zadání pro Claude Code. Projekt je úkol do výběrového řízení (Cod8). Hodnotí se **uvažování o problému**, ne množství kódu.
-Výsledek poběží na `https://pekarna.berich.cz` (vlastní server, Docker).
+Výsledek poběží na `https://pekarna.berich.cz` (vlastní server, pm2 + Apache + PostgreSQL, bez Dockeru).
 
 ## 1. Problém (slovy majitele)
 
@@ -145,11 +145,17 @@ Interní: `POST /api/auth/login|logout`, `GET /api/me`, `GET/POST/PATCH /api/ord
 
 ## 9. Nasazení na vlastní server
 
-- `docker-compose.yml`: `postgres` (volume), `api` (NestJS, `prisma migrate deploy` při startu), `web` (Angular build servírovaný nginxem, `/api` proxy na `api`).
-- Reverzní proxy na serveru s TLS (Let's Encrypt) pro `pekarna.berich.cz`. Konkrétní nastavení serveru doplním (nginx / Caddy / Traefik). **Před úpravou konfigurace serveru se zeptej.**
+**Na serveru neběží Docker.** Nasazení stejně jako beRich Journal a berich-td-server (stejný server):
+- **API**: NestJS pod **pm2** (`ecosystem.config.cjs`, jeden proces, `node --env-file=.env`), poslouchá jen na `127.0.0.1:<PORT>`.
+- **Web**: Angular build jako statické soubory v doc rootu vhostu `pekarna.berich.cz`, SPA fallback na `index.html`.
+- **Apache** vhost: doc root pro web + `ProxyPass /api → http://127.0.0.1:<PORT>/api`, TLS. Před ním Cloudflare (DNS). Vhost spravuje admin serveru: zadání pro něj připravit jako dokument (`docs/ops/`), stejně jako u Journalu.
+- **Databáze**: stávající PostgreSQL 17 na serveru, vlastní databáze `pekarna` a vlastní role (ne superuživatel).
+- **Deploy skript** `scripts/deploy.sh` spuštěný na serveru: `git pull --ff-only`, `npm ci`, build, `prisma migrate deploy`, `pm2 startOrReload`, `pm2 save`, kopie web buildu do doc rootu, `curl` na `/api/health`.
 - Healthcheck `/api/health` (bez dotazu do DB) a `/api/ready` (s DB).
-- Noční `pg_dump` záloha (cron v kontejneru nebo na hostu).
+- Noční `pg_dump` záloha cronem na hostu.
 - Proměnné prostředí v `.env.example`, žádná tajemství v repozitáři.
+- **Docker jen lokálně** (`docker-compose.yml` s Postgresem 17 pro vývoj) a v CI (service container). Produkční image se nestaví.
+- **Před jakoukoli úpravou serveru (vhost, DNS, pm2, databáze, cron) se zeptej.**
 
 ## 10. Postup práce (pro Claude Code)
 
@@ -157,13 +163,13 @@ Pracuj po fázích. **Na začátku každé fáze napiš krátký plán a počkej
 
 **Proces (agenti, PR, review, UI testy) je v [`docs/process.md`](docs/process.md). Dodržuj ho.** Zkráceně: zadání práce jsou GitHub Issues (milestone = fáze, board Pekárna MVP), agent začne jen issue s labelem `ready`. Každá změna jde přes větev a PR s `Closes #<issue>`, nad PR běží CI, `/review` (agent `reviewer`) a u UI `/ui-test` (agent `ui-tester`). Merguje jen vlastník. Do `main` nikdy nepushuj přímo.
 
-1. **Kostra**: monorepo, NestJS + Prisma + Postgres v Dockeru, Angular app, OpenAPI → klient, CI skripty (`lint`, `test`, `build`).
+1. **Kostra**: monorepo, NestJS + Prisma + Postgres (lokálně v Dockeru), Angular app, OpenAPI → klient, CI skripty (`lint`, `test`, `build`).
 2. **Doména a API**: model, migrace, seed, doménová pravidla + unit testy (uzávěrka, kapacita v transakci, plán výroby).
 3. **Zákaznická objednávka**: mobilní flow, potvrzení, storno odkazem.
 4. **Interní část**: přihlášení, výdej, rychlá telefonická objednávka.
 5. **Plán výroby**: agregace, historie 4 týdnů, tisková verze.
 6. **Sortiment a nastavení**.
-7. **E2E test, Docker produkční build, nasazení** na `pekarna.berich.cz`.
+7. **E2E test, produkční build a nasazení** (pm2 + Apache, deploy skript, zadání pro admina serveru, zálohy) na `pekarna.berich.cz`.
 8. **README**: jak spustit, demo účty, architektura (diagram), **„Proč takto“** (rozhodnutí a co je mimo rozsah) a nápady na další rozvoj.
 
 Definice hotového: běží na `https://pekarna.berich.cz`, zákazník udělá objednávku z mobilu za < 1 minutu, pekař ráno vidí jedno číslo na výrobek, výdej najde objednávku do 5 s, testy zelené.
