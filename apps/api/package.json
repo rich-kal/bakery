@@ -1,0 +1,12 @@
+{
+  "name": "@pekarna/api",
+  "version": "0.0.0",
+  "private": true,
+  "scripts": {
+    "dev": "echo \"@pekarna/api: zatím není co spustit (#4)\"",
+    "lint": "echo \"@pekarna/api: zatím není co lintovat (#4)\"",
+    "test": "echo \"@pekarna/api: zatím nejsou testy (#4)\"",
+    "build": "echo \"@pekarna/api: zatím není co sestavit (#4)\"",
+    "db:migrate:deploy": "echo \"@pekarna/api: zatím nejsou migrace (#4)\""
+  }
+}

@@ -1,0 +1,11 @@
+{
+  "name": "@pekarna/web",
+  "version": "0.0.0",
+  "private": true,
+  "scripts": {
+    "dev": "echo \"@pekarna/web: zatím není co spustit (#5)\"",
+    "lint": "echo \"@pekarna/web: zatím není co lintovat (#5)\"",
+    "test": "echo \"@pekarna/web: zatím nejsou testy (#5)\"",
+    "build": "echo \"@pekarna/web: zatím není co sestavit (#5)\""
+  }
+}
