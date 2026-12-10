@@ -94,9 +94,10 @@ Chyba nalezená mimo PR → issue *Bug*. Nápad mimo rozsah → issue *Nápad* s
 
 ## Pojmenování
 
+- **Issues: `<fáze>.<pořadí> Název`** (např. `1.2 API kostra (NestJS + Prisma)`). Pořadí = doporučené pořadí práce v rámci fáze, takže v seznamu issues i na boardu je na první pohled vidět, co jde za čím. Issue přidané do fáze později dostane další volné číslo; bug a nápad bez fáze se nečíslují.
 - Větve: `feat/<issue>-<co>`, `fix/<issue>-<co>`, `chore/<co>`, `docs/<co>` (např. `feat/12-kapacita`).
 - Commity: česky, rozkazovací způsob, jedna myšlenka (`Přidej kontrolu kapacity v transakci`).
-- PR: název = co se mění; v popisu `Closes #<issue>`.
+- PR: název = číslo a název issue (`1.2 API kostra (NestJS + Prisma)`); v popisu `Closes #<issue>`.
 
 ## Brány kvality
 

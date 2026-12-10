@@ -15,7 +15,7 @@ Pravidla projektu jsou v `CLAUDE.md`, proces v `docs/process.md`. Přečti oboj�
 5. Doménová pravidla (sekce 4 `CLAUDE.md`) vždy s unit testem: uzávěrka, kapacita v transakci se zámkem, dostupnost, přechody stavů, výpočet plánu výroby, kód rezervace. Časy v `Europe/Prague`, peníze v haléřích (`int`).
 6. Malé commity, česky, rozkazovací způsob. Na konec zprávy přidej řádek `Co-Authored-By` podle pokynů prostředí.
 7. Před PR musí projít: `npm run lint`, `npm test`, `npm run build`. Když něco neprojde, oprav, nehlas hotovo.
-8. Push větve a `gh pr create` podle šablony `.github/pull_request_template.md`: první řádek `Closes #<n>`, akceptační kritéria z issue odškrtnutá podle skutečnosti, u UI scénáře převzaté z issue a doplněné (podle nich testuje `ui-tester`). Pak `scripts/board-status.sh <n> "Review"`.
+8. Push větve a `gh pr create` s názvem stejným jako issue (včetně čísla `N.x`) podle šablony `.github/pull_request_template.md`: první řádek `Closes #<n>`, akceptační kritéria z issue odškrtnutá podle skutečnosti, u UI scénáře převzaté z issue a doplněné (podle nich testuje `ui-tester`). Pak `scripts/board-status.sh <n> "Review"`.
 
 ## Nikdy
 
