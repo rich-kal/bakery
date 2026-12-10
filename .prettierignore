@@ -6,6 +6,7 @@ playwright-report/
 test-results/
 package-lock.json
 libs/api-client/src/generated/
+apps/api/src/generated/
 .claude/worktrees/
 
 # Procesní dokumentace a pokyny pro agenty: ručně psaný text, formátování neřídí Prettier.
