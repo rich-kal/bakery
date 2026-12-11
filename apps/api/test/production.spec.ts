@@ -33,7 +33,11 @@ const d = (value: string) => value as CalendarDate;
  * Plán výroby a historie proti skutečné DB (CI: Postgres 17; lokálně DATABASE_URL s migracemi).
  * Data si test zakládá v roce 2032 (seed ani jiné testy tam nesahají) a po sobě je smaže;
  * nastavení pekárny (singleton) vrátí. Ostatní výrobky v DB ignoruje (filtruje podle svých id).
+ * Pozůstatky přerušeného běhu (objednávky a zavřené dny v roce 2032, výrobky s `PRODUCT_MARK`)
+ * na začátku smaže, aby další běh nespadl na unikátních klíčích.
  */
+const PRODUCT_MARK = 'test:production-spec';
+const YEAR_2032 = { gte: new Date('2032-01-01T00:00:00Z'), lt: new Date('2033-01-01T00:00:00Z') };
 describe.runIf(databaseUrl)('plán výroby a historie (DB)', () => {
   // Čtvrtek 11. 3. 2032; uzávěrka středa 10. 3. 14:00 Praha = 13:00 UTC (zimní čas).
   const DAY = d('2032-03-11');
@@ -42,6 +46,9 @@ describe.runIf(databaseUrl)('plán výroby a historie (DB)', () => {
   // Historie: čtvrtky před DAY; 26. 2. je zavřeno (svátek), proto se vezme ještě 5. 2.
   const HOLIDAY = d('2032-02-26');
   const HISTORY = ['2032-03-04', '2032-02-19', '2032-02-12', '2032-02-05'];
+  // Letní čas: čtvrtek 15. 7. 2032, uzávěrka středa 14. 7. 14:00 Praha = 12:00 UTC.
+  const SUMMER_DAY = d('2032-07-15');
+  const SUMMER_CUTOFF = new Date('2032-07-14T12:00:00Z');
 
   const runId = `t${Date.now().toString(36)}`;
   const clock = new MovableClock(BEFORE_CUTOFF);
@@ -51,7 +58,7 @@ describe.runIf(databaseUrl)('plán výroby a historie (DB)', () => {
   let staffCookie: string;
   let ownerCookie: string;
   const userIds: string[] = [];
-  const ids = { kusy: '', procenta: '', remiza: '', prazdny: '', jinyDen: '', neaktivni: '' };
+  const ids = { kusy: '', procenta: '', remiza: '', prazdny: '', jinyDen: '', neaktivni: '', mimoDen: '' };
 
   let seq = 0;
   async function order(
@@ -63,7 +70,7 @@ describe.runIf(databaseUrl)('plán výroby a historie (DB)', () => {
     seq += 1;
     await db.order.create({
       data: {
-        code: `P${String(seq).padStart(3, '0')}`,
+        code: `${runId.slice(-2).toUpperCase()}${String(seq).padStart(2, '0')}`,
         pickupDate: toDbDate(d(date)),
         pickupSlot: '06:30-09:00',
         customerName: 'Test Výroba',
@@ -79,6 +86,9 @@ describe.runIf(databaseUrl)('plán výroby a historie (DB)', () => {
 
   beforeAll(async () => {
     db = new PrismaClient({ adapter: new PrismaPg({ connectionString: databaseUrl }) });
+    await db.order.deleteMany({ where: { pickupDate: YEAR_2032 } });
+    await db.closedDay.deleteMany({ where: { date: YEAR_2032 } });
+    await db.product.deleteMany({ where: { description: PRODUCT_MARK, items: { none: {} } } });
     originalSettings = await db.settings.findUnique({ where: { id: 1 } });
     const rules = { cutoffTime: '14:00', daysAhead: 7, openDays: [1, 2, 3, 4, 5, 6] };
     await db.settings.upsert({
@@ -86,12 +96,22 @@ describe.runIf(databaseUrl)('plán výroby a historie (DB)', () => {
       create: { ...rules, bakeryName: 'Test', phone: '+420777000000', address: 'Test 1' },
       update: rules,
     });
-    await db.closedDay.create({ data: { date: toDbDate(HOLIDAY), reason: 'Test: svátek' } });
+    await db.closedDay.upsert({
+      where: { date: toDbDate(HOLIDAY) },
+      create: { date: toDbDate(HOLIDAY), reason: 'Test: svátek' },
+      update: {},
+    });
 
     const product = (name: string, data: Partial<Prisma.ProductCreateInput> = {}) =>
       db.product
         .create({
-          data: { name: `${name} ${runId}`, priceHalere: 100, bakeDays: [1, 2, 3, 4, 5, 6], ...data },
+          data: {
+            name: `${name} ${runId}`,
+            description: PRODUCT_MARK,
+            priceHalere: 100,
+            bakeDays: [1, 2, 3, 4, 5, 6],
+            ...data,
+          },
         })
         .then((p) => p.id);
     ids.kusy = await product('A kusy', { bufferPcs: 5, bufferPct: 0.1, sortOrder: -50 });
@@ -99,7 +119,8 @@ describe.runIf(databaseUrl)('plán výroby a historie (DB)', () => {
     ids.remiza = await product('C remíza', { bufferPcs: 5, bufferPct: 0.1, sortOrder: -48 });
     ids.prazdny = await product('D bez objednávek', { bufferPcs: 3, sortOrder: -47 });
     ids.jinyDen = await product('E jen v pátek', { bakeDays: [5], bufferPcs: 9, sortOrder: -46 });
-    ids.neaktivni = await product('F vyřazený', { active: false, sortOrder: -45 });
+    ids.neaktivni = await product('F vyřazený', { active: false, bufferPcs: 4, bufferPct: 0.5, sortOrder: -45 });
+    ids.mimoDen = await product('G v pátek, objednaný na čtvrtek', { bakeDays: [5], bufferPcs: 6, sortOrder: -44 });
 
     // Plán na DAY.
     // A: 20 NEW + 10 PICKED_UP před uzávěrkou, po ní telefon 3 a pult 1 (přesně v uzávěrce).
@@ -125,6 +146,16 @@ describe.runIf(databaseUrl)('plán výroby a historie (DB)', () => {
       { productId: ids.remiza, quantity: 50 },
       { productId: ids.neaktivni, quantity: 2 },
     ]);
+    // Personál zapsal na čtvrtek výrobek, který se peče jen v pátek.
+    await order(DAY, 'NEW', [{ productId: ids.mimoDen, quantity: 3 }], { source: 'PHONE' });
+    // Letní čas: přesně v uzávěrce (po) a ms před ní (před).
+    await order(SUMMER_DAY, 'NEW', [{ productId: ids.kusy, quantity: 2 }], {
+      source: 'PHONE',
+      createdAt: SUMMER_CUTOFF,
+    });
+    await order(SUMMER_DAY, 'NEW', [{ productId: ids.kusy, quantity: 10 }], {
+      createdAt: new Date(SUMMER_CUTOFF.getTime() - 1),
+    });
     // Jiný den se do plánu nepočítá.
     await order('2032-03-12', 'NEW', [{ productId: ids.kusy, quantity: 100 }]);
 
@@ -209,7 +240,9 @@ describe.runIf(databaseUrl)('plán výroby a historie (DB)', () => {
       const res = await get(`/api/production?date=${DAY}`).expect(200);
       const plan = planOf(res.body);
       expect(plan.jinyDen).toBeUndefined();
-      expect(plan.neaktivni).toMatchObject({ onBakeDay: false, ordered: 2, toBake: 2 });
+      // Mimo den pečení (vyřazený nebo jiný den v týdnu) se rezerva nepeče, ani když je nastavená.
+      expect(plan.neaktivni).toMatchObject({ onBakeDay: false, ordered: 2, bufferPcs: 4, buffer: 0, toBake: 2 });
+      expect(plan.mimoDen).toMatchObject({ onBakeDay: false, ordered: 3, bufferPcs: 6, buffer: 0, toBake: 3 });
       // Pořadí podle sortOrder.
       const order = (res.body.products as { productId: string }[]).map((p) => p.productId);
       expect(order.filter((id) => Object.values(ids).includes(id))).toEqual([
@@ -218,6 +251,7 @@ describe.runIf(databaseUrl)('plán výroby a historie (DB)', () => {
         ids.remiza,
         ids.prazdny,
         ids.neaktivni,
+        ids.mimoDen,
       ]);
     });
 
@@ -232,6 +266,18 @@ describe.runIf(databaseUrl)('plán výroby a historie (DB)', () => {
       expect(planOf(res.body).kusy).toMatchObject({ ordered: 34, orderedAfterCutoff: 4 });
     });
 
+    it('uzamčení v letním čase: uzávěrka 14:00 Praha = 12:00 UTC, objednávka přesně v ní je po uzávěrce', async () => {
+      clock.instant = new Date(SUMMER_CUTOFF.getTime() - 1000);
+      let res = await get(`/api/production?date=${SUMMER_DAY}`).expect(200);
+      expect(res.body).toMatchObject({ locked: false, cutoffAt: '2032-07-14T12:00:00.000Z' });
+
+      clock.instant = SUMMER_CUTOFF;
+      res = await get(`/api/production?date=${SUMMER_DAY}`).expect(200);
+      expect(res.body.locked).toBe(true);
+      expect(planOf(res.body).kusy).toMatchObject({ ordered: 12, orderedAfterCutoff: 2 });
+      clock.instant = BEFORE_CUTOFF;
+    });
+
     it('bez data: zítřek v Praze; zavřený den má open false', async () => {
       // Pátek 27. 2. 2032 00:30 v Praze (v UTC ještě čtvrtek) → zítra je sobota 28. 2.
       clock.instant = new Date('2032-02-26T23:30:00Z');
@@ -242,7 +288,9 @@ describe.runIf(databaseUrl)('plán výroby a historie (DB)', () => {
 
       res = await get(`/api/production?date=${HOLIDAY}`).expect(200);
       expect(res.body.open).toBe(false);
-      expect(planOf(res.body).kusy).toMatchObject({ ordered: 99 });
+      // Zavřený den: rezerva 0, napéct = objednáno; výrobek bez objednávek napéct 0.
+      expect(planOf(res.body).kusy).toMatchObject({ ordered: 99, bufferPcs: 5, buffer: 0, toBake: 99 });
+      expect(planOf(res.body).prazdny).toMatchObject({ onBakeDay: true, ordered: 0, buffer: 0, toBake: 0 });
       res = await get('/api/production?date=2032-03-14').expect(200); // neděle, mimo openDays
       expect(res.body.open).toBe(false);
       clock.instant = BEFORE_CUTOFF;
