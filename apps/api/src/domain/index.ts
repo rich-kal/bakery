@@ -7,5 +7,6 @@ export * from './errors.js';
 export * from './order-status.js';
 export * from './pickup-slot.js';
 export * from './production.js';
+export * from './production-plan.js';
 export * from './reservation-code.js';
 export * from './time.js';
