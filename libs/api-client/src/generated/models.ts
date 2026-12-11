@@ -5,6 +5,7 @@ export type { CreatePublicOrderDto } from './models/create-public-order-dto';
 export type { HealthDto } from './models/health-dto';
 export type { HealthStatus } from './models/health-status';
 export type { OrderCreatedDto } from './models/order-created-dto';
+export type { OrderErrorCode } from './models/order-error-code';
 export type { OrderErrorDto } from './models/order-error-dto';
 export type { OrderItemInputDto } from './models/order-item-input-dto';
 export type { OrderItemSummaryDto } from './models/order-item-summary-dto';

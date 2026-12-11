@@ -74,7 +74,7 @@
             }
           },
           "400": {
-            "description": "Neplatný vstup.",
+            "description": "Neplatný vstup (VALIDATION_ERROR a další kódy 400).",
             "content": {
               "application/json": {
                 "schema": {
@@ -94,10 +94,27 @@
             }
           },
           "429": {
-            "description": "Víc než 5 objednávek za minutu z jedné IP."
+            "description": "Víc než 5 objednávek za minutu z jedné IP (TOO_MANY_REQUESTS).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrderErrorDto"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Neočekávaná chyba (INTERNAL_ERROR).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrderErrorDto"
+                }
+              }
+            }
           },
           "503": {
-            "description": "Pekárna nemá nastavení.",
+            "description": "Pekárna nemá nastavení (BAKERY_NOT_CONFIGURED) nebo DB nestíhá (TEMPORARILY_UNAVAILABLE).",
             "content": {
               "application/json": {
                 "schema": {
@@ -348,6 +365,26 @@
           "totalHalere"
         ]
       },
+      "OrderErrorCode": {
+        "type": "string",
+        "enum": [
+          "INVALID_PHONE",
+          "INVALID_DATE",
+          "DUPLICATE_PRODUCT",
+          "INVALID_QUANTITY",
+          "NO_ITEMS",
+          "UNKNOWN_SLOT",
+          "DAY_NOT_ORDERABLE",
+          "PRODUCT_NOT_AVAILABLE",
+          "CAPACITY_EXCEEDED",
+          "VALIDATION_ERROR",
+          "TOO_MANY_REQUESTS",
+          "BAKERY_NOT_CONFIGURED",
+          "TEMPORARILY_UNAVAILABLE",
+          "INTERNAL_ERROR"
+        ],
+        "description": "400: VALIDATION_ERROR (DTO, details.messages), INVALID_PHONE, INVALID_DATE, DUPLICATE_PRODUCT, UNKNOWN_SLOT (INVALID_QUANTITY, NO_ITEMS jen mimo web). 409: DAY_NOT_ORDERABLE (details.reason), PRODUCT_NOT_AVAILABLE (details.productId), CAPACITY_EXCEEDED (details.productId, productName, remaining, requested). 429: TOO_MANY_REQUESTS. 503: BAKERY_NOT_CONFIGURED, TEMPORARILY_UNAVAILABLE. 500: INTERNAL_ERROR."
+      },
       "OrderErrorDto": {
         "type": "object",
         "properties": {
@@ -356,9 +393,13 @@
             "example": 409
           },
           "code": {
-            "type": "string",
             "example": "CAPACITY_EXCEEDED",
-            "description": "INVALID_PHONE | INVALID_DATE | DUPLICATE_PRODUCT | INVALID_QUANTITY | NO_ITEMS | UNKNOWN_SLOT | DAY_NOT_ORDERABLE | PRODUCT_NOT_AVAILABLE | CAPACITY_EXCEEDED | BAKERY_NOT_CONFIGURED"
+            "description": "400: VALIDATION_ERROR (DTO, details.messages), INVALID_PHONE, INVALID_DATE, DUPLICATE_PRODUCT, UNKNOWN_SLOT (INVALID_QUANTITY, NO_ITEMS jen mimo web). 409: DAY_NOT_ORDERABLE (details.reason), PRODUCT_NOT_AVAILABLE (details.productId), CAPACITY_EXCEEDED (details.productId, productName, remaining, requested). 429: TOO_MANY_REQUESTS. 503: BAKERY_NOT_CONFIGURED, TEMPORARILY_UNAVAILABLE. 500: INTERNAL_ERROR.",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/OrderErrorCode"
+              }
+            ]
           },
           "message": {
             "type": "string",
