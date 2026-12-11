@@ -1,4 +1,4 @@
-import { Controller, Get, type INestApplication } from '@nestjs/common';
+import { Controller, Get, type INestApplication, UseFilters } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import * as argon2 from 'argon2';
 import request from 'supertest';
@@ -6,6 +6,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vites
 import { AUTH_COOKIE } from '../src/auth/auth-cookie.js';
 import type { AuthUser } from '../src/auth/auth-user.js';
 import { CurrentUser, Roles } from '../src/auth/decorators.js';
+import { OrderErrorFilter } from '../src/orders/order-error.filter.js';
 import { authCookieFor, cookieHeader, fakeUserTable, makeUser, sessionCookie, type TestUser } from './auth.helpers.js';
 import { nextIp, orderBody, postOrder } from './public-orders.helpers.js';
 import { createTestApp } from './test-app.js';
@@ -37,6 +38,18 @@ class RolesTestController {
   }
 }
 
+// Neveřejný controller s filtrem objednávek (jako budoucí objednávky personálu): chyby guardu
+// musí projít filtrem beze změny.
+@Controller('test-staff-orders')
+@UseFilters(OrderErrorFilter)
+class StaffOrdersTestController {
+  @Get()
+  @Roles('OWNER')
+  list() {
+    return { ok: true };
+  }
+}
+
 // Jen jedna aplikace na soubor: nestjs-pino drží logger globálně.
 describe('přihlášení personálu (bez DB, uživatelé podstrčení)', () => {
   let app: INestApplication;
@@ -51,7 +64,7 @@ describe('přihlášení personálu (bez DB, uživatelé podstrčení)', () => {
     users.push(owner, staff);
     ({ app, logs } = await createTestApp({
       prisma: { user: fakeUserTable(users) as never },
-      controllers: [RolesTestController],
+      controllers: [RolesTestController, StaffOrdersTestController],
     }));
   });
 
@@ -79,7 +92,7 @@ describe('přihlášení personálu (bez DB, uživatelé podstrčení)', () => {
       expect(line).toMatch(/; SameSite=Strict/);
       expect(line).toMatch(/; Path=\/api(;|$)/);
       expect(line).toMatch(/; Max-Age=43200/);
-      // Lokálně a v testech (NODE_ENV != production) bez Secure; v produkci viz auth-cookie.spec.ts.
+      // V testech (NODE_ENV=test) výslovně bez Secure; výchozí Secure viz auth-config.spec.ts.
       expect(line).not.toMatch(/; Secure/);
       expect(res.body).not.toHaveProperty('passwordHash');
     });
@@ -160,13 +173,21 @@ describe('přihlášení personálu (bez DB, uživatelé podstrčení)', () => {
       expect(res.body).toEqual({ statusCode: 401, code: 'UNAUTHENTICATED', message: 'Přihlaste se prosím.' });
     });
 
-    it('neplatný, cizím klíčem podepsaný, prošlý nebo nepodepsaný (alg=none) token → 401', async () => {
+    it('neplatný, cizím klíčem podepsaný, prošlý, nepodepsaný (alg=none) nebo HS384/HS512 token → 401', async () => {
       const foreign = new JwtService({ secret: 'cizi-tajemstvi-cizi-tajemstvi-0123456789' }).sign({ sub: owner.id });
       const expired = app.get(JwtService).sign({ sub: owner.id }, { expiresIn: -10 });
       const b64 = (value: object) => Buffer.from(JSON.stringify(value)).toString('base64url');
       const unsigned = `${b64({ alg: 'none', typ: 'JWT' })}.${b64({ sub: owner.id })}.`;
 
-      for (const token of ['nesmysl', foreign, expired, unsigned]) {
+      // Stejný klíč, ale jiný algoritmus než HS256: whitelist algoritmů je odmítne.
+      const secret = process.env['JWT_SECRET']!;
+      const hs384 = new JwtService({ secret }).sign({ sub: owner.id }, { algorithm: 'HS384' });
+      const hs512 = new JwtService({ secret }).sign({ sub: owner.id }, { algorithm: 'HS512' });
+      // Kontrola testu: stejným klíčem a HS256 token projde.
+      const hs256 = new JwtService({ secret }).sign({ sub: owner.id }, { algorithm: 'HS256' });
+      await request(server()).get('/api/me').set('Cookie', cookieHeader(hs256)).expect(200);
+
+      for (const token of ['nesmysl', foreign, expired, unsigned, hs384, hs512]) {
         const res = await request(server()).get('/api/me').set('Cookie', cookieHeader(token)).expect(401);
         expect(res.body.code).toBe('UNAUTHENTICATED');
       }
@@ -219,6 +240,17 @@ describe('přihlášení personálu (bez DB, uživatelé podstrčení)', () => {
     it("@Roles('OWNER', 'STAFF'): projdou obě role", async () => {
       await get('staff-or-owner', owner.id).expect(200);
       await get('staff-or-owner', staff.id).expect(200);
+    });
+
+    it('neveřejný controller s OrderErrorFilter: 401 UNAUTHENTICATED a 403 FORBIDDEN beze změny', async () => {
+      const anonymous = await request(server()).get('/api/test-staff-orders').expect(401);
+      expect(anonymous.body).toEqual({ statusCode: 401, code: 'UNAUTHENTICATED', message: 'Přihlaste se prosím.' });
+      const forbidden = await request(server())
+        .get('/api/test-staff-orders')
+        .set('Cookie', authCookieFor(app, staff.id))
+        .expect(403);
+      expect(forbidden.body).toEqual({ statusCode: 403, code: 'FORBIDDEN', message: 'K této akci nemáte oprávnění.' });
+      await request(server()).get('/api/test-staff-orders').set('Cookie', authCookieFor(app, owner.id)).expect(200);
     });
 
     it('roli guard čte z DB, ne z tokenu: změna role platí hned', async () => {
