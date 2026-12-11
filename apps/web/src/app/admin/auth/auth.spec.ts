@@ -4,11 +4,11 @@ import { TestBed } from '@angular/core/testing';
 import { provideRouter, Router, withComponentInputBinding } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import { AuthService, type UserDto } from '@pekarna/api-client';
-import { Observable, of, throwError } from 'rxjs';
+import { Observable, Subject, of, throwError } from 'rxjs';
 import { AdminLayout } from '../admin-layout';
 import { authGuard } from './auth.guard';
 import { LoginPage, loginErrorMessage } from './login-page';
-import { Session, safeReturnUrl } from './session';
+import { Session, isUnauthenticated, safeReturnUrl, userLabel } from './session';
 
 const owner: UserDto = { id: 'u1', name: 'Majitel', email: 'majitel@pekarna.berich.cz', role: 'OWNER' };
 
@@ -50,7 +50,7 @@ describe('authGuard', () => {
     expect(TestBed.inject(Router).url).toBe('/admin/prihlaseni?navrat=%2Fadmin%2Fvyroba%3Fdatum%3D2026-12-12');
   });
 
-  it('přihlášený → stránka, v hlavičce jméno a role; /api/me se volá jen jednou', async () => {
+  it('přihlášený → stránka, v hlavičce jméno (role stejná jako jméno se neopakuje); /api/me jen jednou', async () => {
     const getMe = vi.fn(() => of(owner));
     setup({ getMe });
     const harness = await RouterTestingHarness.create();
@@ -60,7 +60,7 @@ describe('authGuard', () => {
 
     expect(TestBed.inject(Router).url).toBe('/admin');
     const user = (harness.routeNativeElement as HTMLElement).querySelector('[data-testid="current-user"]');
-    expect(user?.textContent?.replace(/\s+/g, ' ').trim()).toBe('Majitel (majitel)');
+    expect(user?.textContent?.replace(/\s+/g, ' ').trim()).toBe('Majitel');
     expect(getMe).toHaveBeenCalledOnce();
   });
 
@@ -81,6 +81,71 @@ describe('authGuard', () => {
     expect(logout).toHaveBeenCalledOnce();
     expect(TestBed.inject(Router).url).toBe('/admin/prihlaseni');
     expect(TestBed.inject(Session).user()).toBeNull();
+  });
+});
+
+describe('odhlášení selže', () => {
+  it('zůstane na stránce, uživatel zůstává přihlášený, česká hláška role="alert"', async () => {
+    const logout = vi.fn(() => throwError(() => new HttpErrorResponse({ status: 0 })));
+    setup({ getMe: vi.fn(() => of(owner)), logout });
+    const harness = await RouterTestingHarness.create();
+    await harness.navigateByUrl('/admin/vyroba');
+    const el = harness.routeNativeElement as HTMLElement;
+
+    [...el.querySelectorAll('button')].find((b) => b.textContent?.trim() === 'Odhlásit')!.click();
+    await harness.fixture.whenStable();
+
+    expect(logout).toHaveBeenCalledOnce();
+    expect(TestBed.inject(Router).url).toBe('/admin/vyroba');
+    expect(TestBed.inject(Session).user()).toEqual(owner);
+    expect(el.querySelector('[role="alert"]')?.textContent?.trim()).toBe('Odhlášení se nepodařilo, zkuste to znovu.');
+  });
+});
+
+describe('Session.ensure', () => {
+  it('souběžná volání sdílejí jeden požadavek /api/me', () => {
+    const me = new Subject<UserDto>();
+    const getMe = vi.fn(() => me.asObservable());
+    setup({ getMe });
+    const session = TestBed.inject(Session);
+    const results: boolean[] = [];
+
+    session.ensure().subscribe((ok) => results.push(ok));
+    session.ensure().subscribe((ok) => results.push(ok));
+    me.next(owner);
+    me.complete();
+
+    expect(getMe).toHaveBeenCalledOnce();
+    expect(results).toEqual([true, true]);
+  });
+
+  it('po neúspěchu se další volání zeptá znovu', () => {
+    const getMe = vi.fn(unauthorized);
+    setup({ getMe });
+    const session = TestBed.inject(Session);
+
+    session.ensure().subscribe();
+    session.ensure().subscribe();
+
+    expect(getMe).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe('userLabel', () => {
+  it('„Jméno · role“, jen jméno, když říká totéž co role', () => {
+    expect(userLabel({ name: 'Majitel', role: 'OWNER' })).toBe('Majitel');
+    expect(userLabel({ name: 'Jana Nováková', role: 'STAFF' })).toBe('Jana Nováková · prodej');
+    expect(userLabel({ name: 'Prodej', role: 'STAFF' })).toBe('Prodej');
+  });
+});
+
+describe('isUnauthenticated', () => {
+  it('pozná 401 i obalené v Error.cause (rxResource)', () => {
+    const err = new HttpErrorResponse({ status: 401 });
+    expect(isUnauthenticated(err)).toBe(true);
+    expect(isUnauthenticated(new Error('wrapped', { cause: err }))).toBe(true);
+    expect(isUnauthenticated(new HttpErrorResponse({ status: 500 }))).toBe(false);
+    expect(isUnauthenticated(new Error('x'))).toBe(false);
   });
 });
 
@@ -164,5 +229,12 @@ describe('safeReturnUrl', () => {
     expect(safeReturnUrl('/administrace-jinde')).toBe('/admin');
     expect(safeReturnUrl('/admin/prihlaseni')).toBe('/admin');
     expect(safeReturnUrl(undefined)).toBe('/admin');
+    expect(safeReturnUrl('/admin@evil')).toBe('/admin');
+    expect(safeReturnUrl('\\evil')).toBe('/admin');
+    expect(safeReturnUrl('\\\\evil')).toBe('/admin');
+    expect(safeReturnUrl('/\\evil')).toBe('/admin');
+    expect(safeReturnUrl('javascript:alert(1)')).toBe('/admin');
+    expect(safeReturnUrl('/admin//evil.example')).toBe('/admin');
+    expect(safeReturnUrl('/admin/\\evil.example')).toBe('/admin');
   });
 });
