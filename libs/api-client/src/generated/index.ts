@@ -15,6 +15,7 @@ export type { CatalogDto } from './models/catalog-dto';
 export type { CatalogProductDto } from './models/catalog-product-dto';
 export type { CreatePublicOrderDto } from './models/create-public-order-dto';
 export type { DayAvailabilityDto } from './models/day-availability-dto';
+export type { DayUnavailableReason } from './models/day-unavailable-reason';
 export type { HealthDto } from './models/health-dto';
 export type { HealthStatus } from './models/health-status';
 export type { LoginDto } from './models/login-dto';
