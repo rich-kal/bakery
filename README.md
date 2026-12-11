@@ -67,8 +67,9 @@ npm run db:migrate:dev -w @pekarna/api # nová migrace po změně prisma/schema.
 - **Validace**: globální `ValidationPipe` (`whitelist`, `forbidNonWhitelisted`, `transform`); neznámé pole v těle požadavku vrátí 400.
 - **Bezpečnost**: `helmet`; CORS jen pro originy z `CORS_ORIGINS` (čárkami oddělený seznam).
 - **Logování**: pino (`nestjs-pino`), JSON při `NODE_ENV=production`, jinak čitelný výstup. Korelační ID se přebírá z hlavičky `x-request-id` (jinak se vygeneruje UUID), vrací se v odpovědi a je v `req.id` každého logu požadavku. Hlavičky `authorization` a `cookie` se v logu skrývají.
+- **Datový model** (`prisma/schema.prisma`, CLAUDE.md sekce 6): peníze v haléřích (`Int`, pomocné funkce `src/common/money.ts`), telefon normalizovaný `+420XXXXXXXXX` (`src/common/phone.ts`), den vyzvednutí jako `DATE`. `CHECK` omezení (kusy > 0, ceny >= 0, limity, rezerva 0–1, dny 1–7, jediný řádek `Settings`) jsou ručně v SQL migraci, protože je Prisma ve schématu neumí; `prisma migrate diff` je ignoruje. Při další migraci je ověř testem `test/schema.spec.ts`.
 - **Prisma Client** se generuje do `apps/api/src/generated` (necommituje se) automaticky v `lint`, `test`, `build` i `dev`.
-- **Testy** (Vitest + Supertest): test `/api/ready` proti skutečné DB běží jen s nastaveným `DATABASE_URL` (v CI vždy).
+- **Testy** (Vitest + Supertest): test `/api/ready` a test schématu (`CHECK`, unikátní klíče) proti skutečné DB běží jen s nastaveným `DATABASE_URL` (v CI vždy).
 
 ### Typovaný klient API (`libs/api-client`)
 
