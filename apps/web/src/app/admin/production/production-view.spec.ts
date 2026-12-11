@@ -86,9 +86,9 @@ describe('buildPlanView', () => {
 
 describe('bufferHint', () => {
   it('popíše nastavení rezervy', () => {
-    expect(bufferHint(5, 0, 'ks')).toBe('5 ks');
-    expect(bufferHint(0, 0.1, 'ks')).toBe('10 %');
-    expect(bufferHint(20, 0.15, 'ks')).toBe('větší z 20 ks a 15 %');
+    expect(bufferHint(5, 0, 'ks')).toBe('5\u00a0ks');
+    expect(bufferHint(0, 0.1, 'ks')).toBe('10\u00a0%');
+    expect(bufferHint(20, 0.15, 'bochník')).toBe('větší z 20\u00a0bochník a 15\u00a0%');
     expect(bufferHint(0, 0, 'ks')).toBe('bez rezervy');
   });
 });

@@ -28,17 +28,20 @@ export interface PlanView {
   afterCutoffProducts: number;
 }
 
+/** Nezlomitelná mezera: „15 %“ ani „5 ks“ se nerozdělí na dva řádky. */
+const NBSP = '\u00a0';
+
 /** Jak je rezerva u výrobku nastavená (popisek pod číslem rezervy). */
 export function bufferHint(bufferPcs: number, bufferPct: number, unit: string): string {
   const pct = Math.round(bufferPct * 100);
   if (bufferPcs > 0 && pct > 0) {
-    return `větší z ${bufferPcs} ${unit} a ${pct} %`;
+    return `větší z ${bufferPcs}${NBSP}${unit} a ${pct}${NBSP}%`;
   }
   if (bufferPcs > 0) {
-    return `${bufferPcs} ${unit}`;
+    return `${bufferPcs}${NBSP}${unit}`;
   }
   if (pct > 0) {
-    return `${pct} %`;
+    return `${pct}${NBSP}%`;
   }
   return 'bez rezervy';
 }
