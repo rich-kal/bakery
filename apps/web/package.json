@@ -15,6 +15,7 @@
     "@angular/forms": "^22.3.3",
     "@angular/platform-browser": "^22.3.3",
     "@angular/router": "^22.3.3",
+    "@pekarna/api-client": "0.0.0",
     "rxjs": "~7.8.2",
     "tslib": "^2.8.0"
   },

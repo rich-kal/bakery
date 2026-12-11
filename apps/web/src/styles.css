@@ -16,6 +16,8 @@
   --color-on-brand: #ffffff; /* text na brand pozadí */
   --color-line: #d8cfc4; /* oddělovače (netextové) */
   --color-focus: #1d4ed8; /* obrys focusu, odlišný od brand barvy */
+  --color-ok: #15803d; /* stav v pořádku (netextový indikátor, kontrast ~4.8:1) */
+  --color-danger: #b91c1c; /* stav chyby / nedostupnosti (kontrast ~6:1) */
 
   /* Písmo */
   --font-sans: system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;

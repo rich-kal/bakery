@@ -1,10 +1,11 @@
 import { ChangeDetectionStrategy, Component } from '@angular/core';
 import { RouterLink, RouterOutlet } from '@angular/router';
+import { ApiStatus } from '../shared/api-status';
 
 /** Rámec zákaznické části: mobile-first, základní písmo 18 px. */
 @Component({
   selector: 'app-customer-layout',
-  imports: [RouterLink, RouterOutlet],
+  imports: [ApiStatus, RouterLink, RouterOutlet],
   template: `
     <div class="flex min-h-dvh flex-col text-customer">
       <header class="border-b border-line bg-surface-raised">
@@ -15,7 +16,10 @@ import { RouterLink, RouterOutlet } from '@angular/router';
       <main class="mx-auto w-full max-w-content flex-1 px-4 py-6">
         <router-outlet />
       </main>
-      <footer class="border-t border-line px-4 py-4 text-center text-ink-muted">
+      <footer
+        class="flex flex-wrap items-center justify-center gap-x-6 border-t border-line px-4 py-4 text-center text-ink-muted"
+      >
+        <app-api-status />
         <a routerLink="/admin" class="inline-flex min-h-touch items-center">Pro personál</a>
       </footer>
     </div>

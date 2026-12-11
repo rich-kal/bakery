@@ -10,6 +10,7 @@
     "lint": "prisma generate && tsc --noEmit -p tsconfig.json",
     "test": "prisma generate && vitest run",
     "build": "prisma generate && tsc -p tsconfig.build.json",
+    "spec": "prisma generate && node --import @swc-node/register/esm-register src/openapi/generate.ts",
     "db:migrate:deploy": "prisma migrate deploy",
     "db:migrate:dev": "prisma migrate dev"
   },

@@ -1,10 +1,11 @@
 import { Controller, Get, ServiceUnavailableException } from '@nestjs/common';
-import { ApiOkResponse, ApiProperty, ApiServiceUnavailableResponse, ApiTags } from '@nestjs/swagger';
+import { ApiOkResponse, ApiOperation, ApiProperty, ApiServiceUnavailableResponse, ApiTags } from '@nestjs/swagger';
 import { InjectPinoLogger, PinoLogger } from 'nestjs-pino';
 import { PrismaService } from '../prisma/prisma.service.js';
 
+// Pojmenované schéma a operace: generovaný klient pak má typ `HealthDto` a metody `getHealth`/`getReady`.
 export class HealthDto {
-  @ApiProperty({ example: 'ok' })
+  @ApiProperty({ enum: ['ok'], enumName: 'HealthStatus', example: 'ok' })
   status!: 'ok';
 }
 
@@ -18,6 +19,7 @@ export class HealthController {
 
   /** Liveness: proces běží. Záměrně bez dotazu do DB. */
   @Get('health')
+  @ApiOperation({ operationId: 'getHealth', summary: 'Liveness: proces API běží (bez dotazu do DB).' })
   @ApiOkResponse({ type: HealthDto })
   health(): HealthDto {
     return { status: 'ok' };
@@ -25,6 +27,7 @@ export class HealthController {
 
   /** Readiness: API je připravené obsluhovat, tj. odpovídá i databáze. */
   @Get('ready')
+  @ApiOperation({ operationId: 'getReady', summary: 'Readiness: API i databáze odpovídají.' })
   @ApiOkResponse({ type: HealthDto })
   @ApiServiceUnavailableResponse({ description: 'Databáze neodpovídá.' })
   async ready(): Promise<HealthDto> {

@@ -6,6 +6,8 @@ playwright-report/
 test-results/
 package-lock.json
 libs/api-client/src/generated/
+# Generuje `npm run api:spec` (JSON.stringify), formát hlídá drift check v CI.
+libs/api-client/openapi.json
 apps/api/src/generated/
 .claude/worktrees/
 

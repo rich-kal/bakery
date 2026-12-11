@@ -11,7 +11,12 @@
     "experimentalDecorators": true,
     "importHelpers": true,
     "noPropertyAccessFromIndexSignature": true,
-    "outDir": "./dist/out-tsc"
+    "outDir": "./dist/out-tsc",
+    // Workspace balíček @pekarna/api-client je zdrojový TS: přes `paths` ho Angular kompiluje (AOT) spolu s aplikací.
+    // Bez toho by ho bral jako hotovou knihovnu z node_modules a DI generovaných služeb by nefungovalo.
+    "paths": {
+      "@pekarna/api-client": ["../../libs/api-client/src/index.ts"]
+    }
   },
   "angularCompilerOptions": {
     "enableI18nLegacyMessageIdFormat": false,

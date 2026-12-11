@@ -1,7 +1,8 @@
 import { INestApplication, ValidationPipe } from '@nestjs/common';
-import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
+import { SwaggerModule } from '@nestjs/swagger';
 import helmet from 'helmet';
 import type { AppConfig } from './config.js';
+import { createOpenApiDocument } from './openapi/openapi.js';
 
 export const API_PREFIX = 'api';
 
@@ -25,14 +26,7 @@ export function configureApp(app: INestApplication, config: Pick<AppConfig, 'cor
     credentials: true,
   });
 
-  const document = SwaggerModule.createDocument(
-    app,
-    new DocumentBuilder()
-      .setTitle('Pekárna API')
-      .setDescription('Rezervace pečiva a plán výroby')
-      .setVersion('0.1.0')
-      .build(),
-  );
+  const document = createOpenApiDocument(app);
   // UI na /api/docs, JSON na /api/docs-json (zdroj pro generovaného klienta).
   SwaggerModule.setup(`${API_PREFIX}/docs`, app, document, {
     jsonDocumentUrl: `${API_PREFIX}/docs-json`,
