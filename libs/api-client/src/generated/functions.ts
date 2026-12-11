@@ -19,3 +19,7 @@ export type { GetBakeryInfo$Params as GetBakeryInfo$Params } from './fn/public/g
 export { getBakeryInfo as getBakeryInfo } from './fn/public/get-bakery-info';
 export type { CreatePublicOrder$Params as CreatePublicOrder$Params } from './fn/public/create-public-order';
 export { createPublicOrder as createPublicOrder } from './fn/public/create-public-order';
+export type { GetProductionPlan$Params as GetProductionPlan$Params } from './fn/production/get-production-plan';
+export { getProductionPlan as getProductionPlan } from './fn/production/get-production-plan';
+export type { GetProductionHistory$Params as GetProductionHistory$Params } from './fn/production/get-production-history';
+export { getProductionHistory as getProductionHistory } from './fn/production/get-production-history';
