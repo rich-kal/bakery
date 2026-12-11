@@ -58,7 +58,7 @@ Neřešíme e-shop ani věrnostní program. Řešíme **méně práce s rezervac
 ## 4. Doménová pravidla (pokrýt unit testy)
 
 1. **Uzávěrka**: objednávku na den D lze vytvořit nebo zrušit zákazníkem jen do `D-1 cutoffTime` (Europe/Prague). Personál může i po uzávěrce.
-2. **Kapacita**: součet kusů výrobku na den (ve stavech NEW, CONFIRMED, PICKED_UP) nepřekročí denní limit. Kontrola probíhá **v DB transakci se zámkem**, aby dvě souběžné objednávky nepřeprodaly poslední kusy.
+2. **Kapacita**: součet kusů výrobku na den (ve stavech NEW a PICKED_UP) nepřekročí denní limit. Stav `CONFIRMED` nemáme, objednávka je potvrzená vytvořením (ruční potvrzování je nápad [#15](https://github.com/rich-kal/bakery/issues/15)). Kontrola probíhá **v DB transakci se zámkem**, aby dvě souběžné objednávky nepřeprodaly poslední kusy.
 3. **Dostupnost**: výrobek lze objednat jen na dny, kdy se peče, a jen v otevřený den, který není zavřený.
 4. **Stavy objednávky**: `NEW → PICKED_UP | NO_SHOW | CANCELLED`. `NO_SHOW` se nastaví automaticky po zavírací době (job), nebo ručně.
 5. **Plán výroby**: `napéct = objednáno (NEW + PICKED_UP) + rezerva`, rezerva = `max(rezervaKs, ceil(objednáno * rezervaPct))`.
