@@ -23,14 +23,20 @@ import { LOGIN_PATH, Session } from './auth/session';
               >Plán výroby</a
             >
           </nav>
-          @if (session.user(); as user) {
+          @if (session.user()) {
             <div class="flex flex-wrap items-center gap-x-3">
-              <p data-testid="current-user">
-                <span class="font-semibold">{{ user.name }}</span>
-                <span class="text-ink-muted"> ({{ session.roleLabel() }})</span>
-              </p>
-              <button type="button" class="btn-secondary" (click)="logout()" [disabled]="loggingOut()">Odhlásit</button>
+              <p data-testid="current-user" class="font-semibold">{{ session.label() }}</p>
+              <button type="button" class="btn-secondary" (click)="logout()" [disabled]="loggingOut()">
+                {{ loggingOut() ? 'Odhlašuji…' : 'Odhlásit' }}
+              </button>
             </div>
+          }
+        </div>
+        <div role="alert" class="mx-auto max-w-5xl px-4 empty:hidden">
+          @if (logoutFailed()) {
+            <p class="my-2 rounded-lg border-2 border-danger bg-surface-raised px-4 py-2 font-semibold text-danger">
+              Odhlášení se nepodařilo, zkuste to znovu.
+            </p>
           }
         </div>
       </header>
@@ -45,12 +51,18 @@ export class AdminLayout {
   protected readonly session = inject(Session);
   private readonly router = inject(Router);
   protected readonly loggingOut = signal(false);
+  protected readonly logoutFailed = signal(false);
 
+  /** Na přihlášení jen po úspěšném odhlášení; při chybě zůstává na stránce (cookie pořád platí). */
   logout(): void {
     this.loggingOut.set(true);
+    this.logoutFailed.set(false);
     this.session
       .logout()
       .pipe(finalize(() => this.loggingOut.set(false)))
-      .subscribe(() => void this.router.navigateByUrl(LOGIN_PATH));
+      .subscribe({
+        next: () => void this.router.navigateByUrl(LOGIN_PATH),
+        error: () => this.logoutFailed.set(true),
+      });
   }
 }
