@@ -21,13 +21,14 @@ const isPublic = (method: string, path: string) =>
 // Jen jedna aplikace na soubor: nestjs-pino drží logger globálně.
 describe('veřejné a neveřejné endpointy (bez cookie)', () => {
   let app: INestApplication;
+  const findUnique = vi.fn().mockResolvedValue(null);
 
   beforeAll(async () => {
     // DB není potřeba: veřejné endpointy, které na ni sáhnou, smí skončit chybou, jen ne 401.
     ({ app } = await createTestApp({
       prisma: {
         $queryRaw: vi.fn().mockResolvedValue([{ '?column?': 1 }]),
-        user: { findUnique: vi.fn().mockResolvedValue(null) } as never,
+        user: { findUnique } as never,
       },
     }));
   });
@@ -53,6 +54,50 @@ describe('veřejné a neveřejné endpointy (bez cookie)', () => {
   it('katalog a dostupnost bez cookie dojdou až na validaci (400, ne 401)', async () => {
     await request(server()).get('/api/public/catalog').expect(400);
     await request(server()).get('/api/public/availability?from=nesmysl').expect(400);
+  });
+
+  describe('zápisy jen JSON (formulář z cizí stránky nic nevykoná)', () => {
+    const FORM_TYPES = [
+      ['application/x-www-form-urlencoded', 'email=a%40b.cz&password=x'],
+      [
+        'multipart/form-data; boundary=xyz',
+        '--xyz\r\nContent-Disposition: form-data; name="email"\r\n\r\na@b.cz\r\n--xyz--\r\n',
+      ],
+      ['text/plain', '{"email":"a@b.cz","password":"x"}'],
+    ] as const;
+
+    it.each(FORM_TYPES)('POST /api/auth/login jako %s → 415, heslo se neověřuje', async (type, payload) => {
+      findUnique.mockClear();
+      const res = await request(server())
+        .post('/api/auth/login')
+        .set('X-Forwarded-For', nextIp())
+        .set('Content-Type', type)
+        .send(payload)
+        .expect(415);
+      expect(res.body).toMatchObject({ statusCode: 415, code: 'UNSUPPORTED_MEDIA_TYPE' });
+      expect(findUnique).not.toHaveBeenCalled();
+      expect(res.headers['set-cookie']).toBeUndefined();
+    });
+
+    it.each(FORM_TYPES)('POST /api/public/orders jako %s → 415', async (type, payload) => {
+      const res = await request(server())
+        .post('/api/public/orders')
+        .set('X-Forwarded-For', nextIp())
+        .set('Content-Type', type)
+        .send(payload)
+        .expect(415);
+      expect(res.body).toMatchObject({ statusCode: 415, code: 'UNSUPPORTED_MEDIA_TYPE' });
+    });
+
+    it('JSON s charsetem projde; zápis bez těla a bez Content-Type (logout) taky', async () => {
+      await request(server())
+        .post('/api/auth/login')
+        .set('X-Forwarded-For', nextIp())
+        .set('Content-Type', 'application/json; charset=utf-8')
+        .send(JSON.stringify({ email: 'nikdo@test.pekarna.cz', password: 'x' }))
+        .expect(401);
+      await request(server()).post('/api/auth/logout').expect(204);
+    });
   });
 
   it('POST /api/auth/login bez cookie projde guardem (401 INVALID_CREDENTIALS, ne UNAUTHENTICATED)', async () => {
