@@ -1,4 +1,5 @@
 /**
+ * Kódy chyb veřejného API (vznikly u objednávky, používá je i katalog a informace o pekárně).
  * Proč objednávku nejde vytvořit. Kód je strojově čitelný (web podle něj ukáže hlášku),
  * `status` určuje HTTP odpověď: 400 = špatný vstup, 409 = vstup je v pořádku, ale stav
  * pekárny ho nedovolí (den, dostupnost, kapacita), 429 = rate limit, 503 = pekárna není
@@ -37,6 +38,9 @@ export const ORDER_ERROR_STATUS = {
   /** Neočekávaná chyba serveru. */
   INTERNAL_ERROR: 500,
 } as const;
+
+/** Hláška pro zákazníka, když pekárna ještě nemá nastavení (sdílí ji všechny veřejné endpointy). */
+export const BAKERY_NOT_CONFIGURED_MESSAGE = 'Pekárna zatím nepřijímá objednávky.';
 
 export type OrderErrorCode = keyof typeof ORDER_ERROR_STATUS;
 

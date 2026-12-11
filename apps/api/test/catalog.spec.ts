@@ -226,14 +226,17 @@ describe.runIf(databaseUrl)('veřejné API: katalog a dostupnost (DB)', () => {
     ])('den %s → 409 %s', async (date, reason) => {
       clock.setPrague('2030-01-09T10:00');
       const res = await get(`/api/public/catalog?date=${date}`).expect(409);
-      expect(res.body).toMatchObject({ statusCode: 409, error: 'Conflict', reason });
+      expect(res.body).toMatchObject({ statusCode: 409, code: 'DAY_NOT_ORDERABLE', details: { reason } });
       expect(res.body.message).toEqual(expect.any(String));
     });
 
     it('po uzávěrce → 409 AFTER_CUTOFF', async () => {
       clock.setPrague('2030-01-09T14:00');
       const res = await get('/api/public/catalog?date=2030-01-10').expect(409);
-      expect(res.body).toMatchObject({ reason: 'AFTER_CUTOFF', message: expect.stringContaining('uzávěrka') });
+      expect(res.body).toMatchObject({
+        details: { reason: 'AFTER_CUTOFF' },
+        message: expect.stringContaining('uzávěrka'),
+      });
 
       clock.setPrague('2030-01-09T13:59');
       await get('/api/public/catalog?date=2030-01-10').expect(200);

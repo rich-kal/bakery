@@ -98,18 +98,3 @@ export class CatalogDto {
   @ApiProperty({ type: [CatalogProductDto], description: 'Výrobky, které se ten den pečou, podle sortOrder.' })
   products!: CatalogProductDto[];
 }
-
-/** Tělo odpovědi 409, když na den nejde objednat. */
-export class DayUnavailableErrorDto {
-  @ApiProperty({ example: 409 })
-  statusCode!: number;
-
-  @ApiProperty({ example: 'Conflict' })
-  error!: string;
-
-  @ApiProperty({ example: 'Na tento den už nelze objednat, uzávěrka proběhla.' })
-  message!: string;
-
-  @ApiProperty(reasonProperty)
-  reason!: DayUnavailableReason;
-}

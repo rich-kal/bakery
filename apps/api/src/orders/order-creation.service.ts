@@ -7,7 +7,7 @@ import { Prisma } from '../generated/prisma/client.js';
 import type { OrderSource, OrderStatus } from '../generated/prisma/enums.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { lockCapacity } from './capacity-lock.js';
-import { OrderError } from './order-error.js';
+import { BAKERY_NOT_CONFIGURED_MESSAGE, OrderError } from './order-error.js';
 import { assertDayOrderable, assertProductsAvailable, type NewOrder, prepareOrder } from './order-input.js';
 import { OrderSecrets } from './order-secrets.js';
 import { OrderingSettings } from './ordering-settings.js';
@@ -62,7 +62,7 @@ export class OrderCreationService {
   async create(input: NewOrder, origin: OrderOrigin): Promise<CreatedOrder> {
     const order = prepareOrder(input);
     const settings = await this.settings.forDay(order.pickupDate);
-    if (!settings) throw new OrderError('BAKERY_NOT_CONFIGURED', 'Pekárna zatím nepřijímá objednávky.');
+    if (!settings) throw new OrderError('BAKERY_NOT_CONFIGURED', BAKERY_NOT_CONFIGURED_MESSAGE);
     assertDayOrderable(order, settings, this.clock.now(), origin.actor);
 
     for (let attempt = 1; ; attempt++) {
