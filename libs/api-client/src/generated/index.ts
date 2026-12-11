@@ -7,6 +7,8 @@ export { RequestBuilder } from './request-builder';
 export type { StrictHttpResponse } from './strict-http-response';
 
 
+export type { AuthErrorCode } from './models/auth-error-code';
+export type { AuthErrorDto } from './models/auth-error-dto';
 export type { AvailabilityDto } from './models/availability-dto';
 export type { CatalogDto } from './models/catalog-dto';
 export type { CatalogProductDto } from './models/catalog-product-dto';
@@ -16,6 +18,7 @@ export type { DayUnavailableErrorDto } from './models/day-unavailable-error-dto'
 export type { DayUnavailableReason } from './models/day-unavailable-reason';
 export type { HealthDto } from './models/health-dto';
 export type { HealthStatus } from './models/health-status';
+export type { LoginDto } from './models/login-dto';
 export type { OrderCreatedDto } from './models/order-created-dto';
 export type { OrderErrorCode } from './models/order-error-code';
 export type { OrderErrorDto } from './models/order-error-dto';
@@ -23,14 +26,23 @@ export type { OrderItemInputDto } from './models/order-item-input-dto';
 export type { OrderItemSummaryDto } from './models/order-item-summary-dto';
 export type { OrderSource } from './models/order-source';
 export type { OrderStatus } from './models/order-status';
+export type { Role } from './models/role';
+export type { UserDto } from './models/user-dto';
 export { BaseService } from './base-service';
 export { HealthService } from './services/health.service';
+export { AuthService } from './services/auth.service';
 export { PublicService } from './services/public.service';
 
 export type { GetHealth$Params as GetHealth$Params } from './fn/health/get-health';
 export { getHealth as getHealth } from './fn/health/get-health';
 export type { GetReady$Params as GetReady$Params } from './fn/health/get-ready';
 export { getReady as getReady } from './fn/health/get-ready';
+export type { Login$Params as Login$Params } from './fn/auth/login';
+export { login as login } from './fn/auth/login';
+export type { Logout$Params as Logout$Params } from './fn/auth/logout';
+export { logout as logout } from './fn/auth/logout';
+export type { GetMe$Params as GetMe$Params } from './fn/auth/get-me';
+export { getMe as getMe } from './fn/auth/get-me';
 export type { GetAvailability$Params as GetAvailability$Params } from './fn/public/get-availability';
 export { getAvailability as getAvailability } from './fn/public/get-availability';
 export type { GetCatalog$Params as GetCatalog$Params } from './fn/public/get-catalog';
