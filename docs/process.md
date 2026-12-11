@@ -95,6 +95,7 @@ Chyba nalezená mimo PR → issue *Bug*. Nápad mimo rozsah → issue *Nápad* s
 ## Pojmenování
 
 - **Issues: `<fáze>.<pořadí> Název`** (např. `1.2 API kostra (NestJS + Prisma)`). Pořadí = doporučené pořadí práce v rámci fáze, takže v seznamu issues i na boardu je na první pohled vidět, co jde za čím. Issue přidané do fáze později dostane další volné číslo; bug a nápad bez fáze se nečíslují.
+- **Milestone Demo MVP** (zúžený řez pro pohovor) čísluje podle vln: `A.x` backend, `B.x` frontend, `C.x` nasazení, e2e a README. Vlna = doporučené pořadí; uvnitř vlny může většina běžet paralelně.
 - Větve: `feat/<issue>-<co>`, `fix/<issue>-<co>`, `chore/<co>`, `docs/<co>` (např. `feat/12-kapacita`).
 - Commity: česky, rozkazovací způsob, jedna myšlenka (`Přidej kontrolu kapacity v transakci`).
 - PR: název = číslo a název issue (`1.2 API kostra (NestJS + Prisma)`); v popisu `Closes #<issue>`.
