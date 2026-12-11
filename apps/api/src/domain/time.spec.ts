@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
+import { processOffsets, restoreProcessTimeZone } from '../../test/process-tz.js';
 import { DomainError } from './errors.js';
 import {
   addDays,
@@ -130,14 +131,39 @@ describe('převod z/do Prisma @db.Date (půlnoc UTC)', () => {
 describe('nezávislost na časové zóně procesu (TZ)', () => {
   const original = process.env['TZ'];
   afterEach(() => {
-    process.env['TZ'] = original;
+    restoreProcessTimeZone(original);
   });
 
-  it.each(['UTC', 'America/New_York', 'Pacific/Kiritimati'])('TZ=%s dává stejné výsledky', (tz) => {
+  it.each([
+    ['UTC', 0],
+    ['America/New_York', 240],
+    ['Pacific/Kiritimati', -840],
+  ])('TZ=%s dává stejné výsledky', (tz, summerOffset) => {
     process.env['TZ'] = tz;
+    // zóna procesu se opravdu přepnula a liší se od Prahy (v létě -120)
+    expect(processOffsets().summer).toBe(summerOffset);
     expect(pragueDate(new Date('2026-12-11T23:30:00Z'))).toBe('2026-12-12');
     expect(pragueInstant(d('2026-07-01'), '14:00').toISOString()).toBe('2026-07-01T12:00:00.000Z');
     expect(fromDbDate(new Date('2026-12-12T00:00:00Z'))).toBe('2026-12-12');
     expect(isoWeekday(d('2026-12-13'))).toBe(7);
+  });
+});
+
+describe('restoreProcessTimeZone', () => {
+  const original = process.env['TZ'];
+  afterEach(() => {
+    restoreProcessTimeZone(original);
+  });
+
+  it('nenastavenou TZ smaže, místo aby nastavil řetězec „undefined“', () => {
+    process.env['TZ'] = 'UTC';
+    restoreProcessTimeZone(undefined);
+    expect('TZ' in process.env).toBe(false);
+  });
+
+  it('nastavenou TZ vrátí', () => {
+    restoreProcessTimeZone('Europe/Prague');
+    expect(process.env['TZ']).toBe('Europe/Prague');
+    expect(processOffsets()).toEqual({ summer: -120, winter: -60 });
   });
 });

@@ -9,15 +9,11 @@ export function cutoffInstant(pickupDate: CalendarDate, cutoffTime: string): Dat
 }
 
 /**
- * Pravidlo 1 (uzávěrka): objednávku na den D smí zákazník vytvořit nebo zrušit jen
- * do `D-1 cutoffTime` v Europe/Prague, přesně v čas uzávěrky už ne. Personál smí vždy.
+ * Pravidlo 1 (uzávěrka): smí `actor` vytvořit nebo zrušit objednávku na den D?
+ * Zákazník jen do `D-1 cutoffTime` v Europe/Prague, přesně v čas uzávěrky už ne.
+ * Personál smí vždy.
  */
-export function canCustomerModify(
-  pickupDate: CalendarDate,
-  now: Date,
-  cutoffTime: string,
-  actor: Actor = 'customer',
-): boolean {
+export function canModify(pickupDate: CalendarDate, now: Date, cutoffTime: string, actor: Actor = 'customer'): boolean {
   if (actor === 'staff') return true;
   return now.getTime() < cutoffInstant(pickupDate, cutoffTime).getTime();
 }

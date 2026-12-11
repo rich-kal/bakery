@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { PROCESS_TIME_ZONES, processOffsets, useProcessTimeZone } from '../../test/process-tz.js';
 import { checkDayOrderable, isDayOrderable, isProductAvailable, type SettingsRules } from './availability.js';
 import { parseCalendarDate as d } from './time.js';
 
@@ -6,7 +7,13 @@ import { parseCalendarDate as d } from './time.js';
 const now = new Date('2026-12-11T09:00:00Z');
 const settings: SettingsRules = { cutoffTime: '14:00', daysAhead: 7, openDays: [1, 2, 3, 4, 5, 6] };
 
-describe('pravidlo 3: dostupnost dne (+ uzávěrka)', () => {
+describe.each(PROCESS_TIME_ZONES)('pravidlo 3: dostupnost dne (+ uzávěrka) (TZ procesu %s)', (tz) => {
+  useProcessTimeZone(tz);
+
+  it('zóna procesu je opravdu přepnutá', () => {
+    expect(processOffsets()).toEqual(tz === 'UTC' ? { summer: 0, winter: 0 } : { summer: -120, winter: -60 });
+  });
+
   it('zítřek před uzávěrkou jde objednat', () => {
     expect(checkDayOrderable(d('2026-12-12'), settings, [], now)).toEqual({ orderable: true });
     expect(isDayOrderable(d('2026-12-12'), settings, [], now)).toBe(true);
@@ -58,10 +65,48 @@ describe('pravidlo 3: dostupnost dne (+ uzávěrka)', () => {
       orderable: false,
       reason: 'NOT_OPEN_WEEKDAY',
     });
-    expect(checkDayOrderable(d('2026-12-11'), settings, [], afterCutoff, 'staff')).toEqual({
+    expect(checkDayOrderable(d('2026-12-14'), settings, [d('2026-12-14')], afterCutoff, 'staff')).toEqual({
+      orderable: false,
+      reason: 'CLOSED_DAY',
+    });
+    expect(checkDayOrderable(d('2026-12-19'), settings, [], afterCutoff, 'staff')).toEqual({
+      orderable: false,
+      reason: 'TOO_FAR_AHEAD',
+    });
+  });
+
+  it('personál smí zapsat objednávku na dnešek, zákazník ne', () => {
+    const afternoon = new Date('2026-12-11T15:00:00Z'); // pá 16:00 Praha, dávno po uzávěrce na dnešek
+    expect(checkDayOrderable(d('2026-12-11'), settings, [], afternoon, 'staff')).toEqual({ orderable: true });
+    expect(checkDayOrderable(d('2026-12-11'), settings, [], afternoon, 'customer')).toEqual({
       orderable: false,
       reason: 'TOO_EARLY',
     });
+  });
+
+  it('personál nesmí do minulosti', () => {
+    expect(checkDayOrderable(d('2026-12-10'), settings, [], now, 'staff')).toEqual({
+      orderable: false,
+      reason: 'TOO_EARLY',
+    });
+  });
+
+  it('dnešek pro personál platí jen v otevřený a nezavřený den', () => {
+    const sundayMorning = new Date('2026-12-13T08:00:00Z'); // ne 9:00 Praha, neděle zavřeno
+    expect(checkDayOrderable(d('2026-12-13'), settings, [], sundayMorning, 'staff')).toEqual({
+      orderable: false,
+      reason: 'NOT_OPEN_WEEKDAY',
+    });
+    expect(checkDayOrderable(d('2026-12-11'), settings, [d('2026-12-11')], now, 'staff')).toEqual({
+      orderable: false,
+      reason: 'CLOSED_DAY',
+    });
+  });
+
+  it('„dnes“ pro personál se počítá v Praze: pátek 23:30 UTC je už sobota', () => {
+    const lateFriday = new Date('2026-12-11T23:30:00Z'); // so 00:30 Praha
+    expect(isDayOrderable(d('2026-12-12'), settings, [], lateFriday, 'staff')).toBe(true);
+    expect(isDayOrderable(d('2026-12-11'), settings, [], lateFriday, 'staff')).toBe(false);
   });
 
   it('„dnes“ se počítá v Praze: pátek 23:30 UTC je už sobota v Praze', () => {
@@ -81,7 +126,9 @@ describe('pravidlo 3: dostupnost dne (+ uzávěrka)', () => {
   });
 });
 
-describe('pravidlo 3: dostupnost výrobku', () => {
+describe.each(PROCESS_TIME_ZONES)('pravidlo 3: dostupnost výrobku (TZ procesu %s)', (tz) => {
+  useProcessTimeZone(tz);
+
   const vanocka = { active: true, bakeDays: [5, 6] }; // jen pá a so
 
   it('peče se ten den v týdnu: ano', () => {

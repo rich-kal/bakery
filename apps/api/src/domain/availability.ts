@@ -1,4 +1,4 @@
-import { type Actor, canCustomerModify } from './cutoff.js';
+import { type Actor, canModify } from './cutoff.js';
 import { addDays, type CalendarDate, isoWeekday, type IsoWeekday, pragueDate } from './time.js';
 
 /** Výřez nastavení, který potřebují pravidla dostupnosti (mapuje se z `Settings`). */
@@ -32,7 +32,8 @@ export type DayOrderability = { orderable: true } | { orderable: false; reason: 
  * Pravidlo 3 (dostupnost dne) + 1 (uzávěrka): den `date` jde objednat, když je to
  * otevírací den v týdnu, není mezi zavřenými dny, je nejdřív zítra a nejvýš
  * `daysAhead` dní dopředu (počítáno od dnešního dne v Praze) a zákazník stihl uzávěrku.
- * Personál (`actor: 'staff'`) uzávěrkou vázaný není, ostatní podmínky platí i pro něj.
+ * Personál (`actor: 'staff'`, objednávka z pultu nebo po telefonu) uzávěrkou vázaný není
+ * a smí zapsat i objednávku na dnešek (minulost ne); ostatní podmínky platí i pro něj.
  */
 export function checkDayOrderable(
   date: CalendarDate,
@@ -42,13 +43,14 @@ export function checkDayOrderable(
   actor: Actor = 'customer',
 ): DayOrderability {
   const today = pragueDate(now);
-  if (date <= today) return { orderable: false, reason: 'TOO_EARLY' };
+  const earliest = actor === 'staff' ? today : addDays(today, 1);
+  if (date < earliest) return { orderable: false, reason: 'TOO_EARLY' };
   if (date > addDays(today, settings.daysAhead)) return { orderable: false, reason: 'TOO_FAR_AHEAD' };
   if (!settings.openDays.includes(isoWeekday(date))) return { orderable: false, reason: 'NOT_OPEN_WEEKDAY' };
   for (const closed of closedDays) {
     if (closed === date) return { orderable: false, reason: 'CLOSED_DAY' };
   }
-  if (!canCustomerModify(date, now, settings.cutoffTime, actor)) {
+  if (!canModify(date, now, settings.cutoffTime, actor)) {
     return { orderable: false, reason: 'AFTER_CUTOFF' };
   }
   return { orderable: true };
