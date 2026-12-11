@@ -78,9 +78,14 @@ jobs:
         if: steps.app.outputs.exists == 'true'
         run: npm run db:migrate:deploy --if-present
 
-      - name: Unit tests
+      # API s měřením pokrytí: práh 95 % řádků pro src/domain (vitest.config.ts) shodí krok, když se nesplní.
+      - name: Unit tests (API + coverage domény)
         if: steps.app.outputs.exists == 'true'
-        run: npm test
+        run: npm run test:coverage -w @pekarna/api
+
+      - name: Unit tests (ostatní workspaces)
+        if: steps.app.outputs.exists == 'true'
+        run: npm test -w @pekarna/web -w @pekarna/api-client --if-present
 
       - name: Install Playwright browsers
         if: steps.app.outputs.e2e == 'true'
