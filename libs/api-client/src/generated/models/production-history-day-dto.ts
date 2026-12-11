@@ -10,7 +10,7 @@ export interface ProductionHistoryDayDto {
   noShow: number;
 
   /**
-   * Objednáno: kusy ve všech objednávkách kromě zrušených.
+   * Objednáno: kusy ve všech objednávkách kromě zrušených, tedy PICKED_UP + NO_SHOW a případně NEW, které job ještě nepřepnul na NO_SHOW. Proto ordered ≥ pickedUp + noShow.
    */
   ordered: number;
 

@@ -1188,7 +1188,7 @@
           },
           "buffer": {
             "type": "number",
-            "description": "Rezerva: max(bufferPcs, ceil(ordered * bufferPct)).",
+            "description": "Rezerva: max(bufferPcs, ceil(ordered * bufferPct)). V zavřený den (`open: false`) a u výrobku, který se ten den nepeče (`onBakeDay: false`), je 0: na pultu se neprodává.",
             "example": 5
           },
           "toBake": {
@@ -1258,7 +1258,7 @@
           },
           "ordered": {
             "type": "number",
-            "description": "Objednáno: kusy ve všech objednávkách kromě zrušených.",
+            "description": "Objednáno: kusy ve všech objednávkách kromě zrušených, tedy PICKED_UP + NO_SHOW a případně NEW, které job ještě nepřepnul na NO_SHOW. Proto ordered ≥ pickedUp + noShow.",
             "example": 42
           },
           "pickedUp": {
@@ -1318,7 +1318,7 @@
             "description": "Den plánu, ke kterému historie patří."
           },
           "dates": {
-            "description": "Až 4 předchozí stejné dny v týdnu, nejnovější první. Zavřené dny se přeskočí (vezme se další stejný den v týdnu dřív, nejvýš 12 týdnů zpět).",
+            "description": "Až 4 předchozí stejné dny v týdnu, nejnovější první. Zavřené dny se přeskočí (vezme se další stejný den v týdnu dřív, nejvýš 12 týdnů zpět). Dny mimo otevírací dny v týdnu (`openDays`) se nepřeskakují: openDays je dnešní nastavení, ne historický fakt, historie ukazuje, co v ty dny skutečně bylo.",
             "example": [
               "2026-12-05",
               "2026-11-28",

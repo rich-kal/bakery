@@ -48,7 +48,12 @@ export class ProductionItemDto {
   })
   bufferPct!: number;
 
-  @ApiProperty({ description: 'Rezerva: max(bufferPcs, ceil(ordered * bufferPct)).', example: 5 })
+  @ApiProperty({
+    description:
+      'Rezerva: max(bufferPcs, ceil(ordered * bufferPct)). V zavřený den (`open: false`) a u výrobku, ' +
+      'který se ten den nepeče (`onBakeDay: false`), je 0: na pultu se neprodává.',
+    example: 5,
+  })
   buffer!: number;
 
   @ApiProperty({ description: 'Napéct: ordered + buffer.', example: 45 })
@@ -90,7 +95,12 @@ export class ProductionHistoryDayDto {
   @ApiProperty(dateProperty)
   date!: string;
 
-  @ApiProperty({ description: 'Objednáno: kusy ve všech objednávkách kromě zrušených.', example: 42 })
+  @ApiProperty({
+    description:
+      'Objednáno: kusy ve všech objednávkách kromě zrušených, tedy PICKED_UP + NO_SHOW a případně NEW, ' +
+      'které job ještě nepřepnul na NO_SHOW. Proto ordered ≥ pickedUp + noShow.',
+    example: 42,
+  })
   ordered!: number;
 
   @ApiProperty({ description: 'Vyzvednuto (PICKED_UP).', example: 39 })
@@ -126,7 +136,8 @@ export class ProductionHistoryDto {
     format: 'date',
     description:
       'Až 4 předchozí stejné dny v týdnu, nejnovější první. Zavřené dny se přeskočí (vezme se další stejný ' +
-      'den v týdnu dřív, nejvýš 12 týdnů zpět).',
+      'den v týdnu dřív, nejvýš 12 týdnů zpět). Dny mimo otevírací dny v týdnu (`openDays`) se nepřeskakují: ' +
+      'openDays je dnešní nastavení, ne historický fakt, historie ukazuje, co v ty dny skutečně bylo.',
     example: ['2026-12-05', '2026-11-28', '2026-11-21', '2026-11-14'],
   })
   dates!: string[];

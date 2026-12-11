@@ -10,7 +10,7 @@ export interface ProductionHistoryDto {
   date: string;
 
   /**
-   * Až 4 předchozí stejné dny v týdnu, nejnovější první. Zavřené dny se přeskočí (vezme se další stejný den v týdnu dřív, nejvýš 12 týdnů zpět).
+   * Až 4 předchozí stejné dny v týdnu, nejnovější první. Zavřené dny se přeskočí (vezme se další stejný den v týdnu dřív, nejvýš 12 týdnů zpět). Dny mimo otevírací dny v týdnu (`openDays`) se nepřeskakují: openDays je dnešní nastavení, ne historický fakt, historie ukazuje, co v ty dny skutečně bylo.
    */
   dates: Array<string>;
 

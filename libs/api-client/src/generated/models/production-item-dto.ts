@@ -4,7 +4,7 @@
 export interface ProductionItemDto {
 
   /**
-   * Rezerva: max(bufferPcs, ceil(ordered * bufferPct)).
+   * Rezerva: max(bufferPcs, ceil(ordered * bufferPct)). V zavřený den (`open: false`) a u výrobku, který se ten den nepeče (`onBakeDay: false`), je 0: na pultu se neprodává.
    */
   buffer: number;
 
