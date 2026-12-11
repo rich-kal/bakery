@@ -2,7 +2,7 @@ import type { INestApplication } from '@nestjs/common';
 import { PrismaPg } from '@prisma/adapter-pg';
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { orderedPieces } from '../src/catalog/ordered-pieces.js';
+import { orderedPieces } from '../src/common/ordered-pieces.js';
 import { Clock } from '../src/common/clock.js';
 import { type CalendarDate, toDbDate } from '../src/domain/time.js';
 import { type OrderStatus, type Prisma, PrismaClient, type Settings } from '../src/generated/prisma/client.js';

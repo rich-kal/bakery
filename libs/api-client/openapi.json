@@ -148,6 +148,88 @@
           "public"
         ]
       }
+    },
+    "/api/public/orders": {
+      "post": {
+        "operationId": "createPublicOrder",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreatePublicOrderDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrderCreatedDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Neplatný vstup (VALIDATION_ERROR a další kódy 400).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrderErrorDto"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Den nejde objednat, výrobek není dostupný nebo nezbývá dost kusů.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrderErrorDto"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Víc než 5 objednávek za minutu z jedné IP (TOO_MANY_REQUESTS).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrderErrorDto"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Neočekávaná chyba (INTERNAL_ERROR).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrderErrorDto"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Pekárna nemá nastavení (BAKERY_NOT_CONFIGURED) nebo DB nestíhá (TEMPORARILY_UNAVAILABLE).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrderErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Zákazník vytvoří rezervaci (bez přihlášení). Vrací kód rezervace a token pro zrušení.",
+        "tags": [
+          "public"
+        ]
+      }
     }
   },
   "info": {
@@ -339,6 +421,260 @@
           "error",
           "message",
           "reason"
+        ]
+      },
+      "OrderItemInputDto": {
+        "type": "object",
+        "properties": {
+          "productId": {
+            "type": "string",
+            "example": "clx1rohlik0000"
+          },
+          "quantity": {
+            "type": "number",
+            "minimum": 1,
+            "maximum": 50,
+            "example": 6
+          }
+        },
+        "required": [
+          "productId",
+          "quantity"
+        ]
+      },
+      "CreatePublicOrderDto": {
+        "type": "object",
+        "properties": {
+          "pickupDate": {
+            "type": "string",
+            "description": "Den vyzvednutí (Europe/Prague).",
+            "example": "2026-12-12",
+            "format": "date"
+          },
+          "pickupSlot": {
+            "type": "string",
+            "description": "Výdejní okno z nastavení pekárny.",
+            "example": "06:30-09:00"
+          },
+          "items": {
+            "minItems": 1,
+            "maxItems": 30,
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OrderItemInputDto"
+            }
+          },
+          "customerName": {
+            "type": "string",
+            "example": "Jana Nováková",
+            "maxLength": 100
+          },
+          "phone": {
+            "type": "string",
+            "description": "České telefonní číslo, uloží se jako +420XXXXXXXXX.",
+            "example": "777 123 456"
+          },
+          "email": {
+            "type": "string",
+            "example": "jana@example.cz",
+            "maxLength": 254
+          },
+          "note": {
+            "type": "string",
+            "example": "Rohlíky prosím dobře propečené.",
+            "maxLength": 500
+          },
+          "consent": {
+            "type": "boolean",
+            "description": "Souhlas se zpracováním osobních údajů, musí být true.",
+            "enum": [
+              true
+            ]
+          },
+          "website": {
+            "type": "string",
+            "description": "Nevyplňovat (ochrana proti botům).",
+            "maxLength": 500
+          }
+        },
+        "required": [
+          "pickupDate",
+          "pickupSlot",
+          "items",
+          "customerName",
+          "phone",
+          "consent"
+        ]
+      },
+      "OrderStatus": {
+        "type": "string",
+        "enum": [
+          "NEW",
+          "PICKED_UP",
+          "NO_SHOW",
+          "CANCELLED"
+        ]
+      },
+      "OrderSource": {
+        "type": "string",
+        "enum": [
+          "WEB",
+          "PHONE",
+          "COUNTER"
+        ]
+      },
+      "OrderItemSummaryDto": {
+        "type": "object",
+        "properties": {
+          "productId": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string",
+            "example": "Rohlík"
+          },
+          "unit": {
+            "type": "string",
+            "example": "ks"
+          },
+          "quantity": {
+            "type": "number",
+            "example": 6
+          },
+          "unitPriceHalere": {
+            "type": "number",
+            "description": "Cena za jednotku v haléřích v okamžiku objednávky.",
+            "example": 350
+          },
+          "totalHalere": {
+            "type": "number",
+            "description": "Cena položky v haléřích.",
+            "example": 2100
+          }
+        },
+        "required": [
+          "productId",
+          "name",
+          "unit",
+          "quantity",
+          "unitPriceHalere",
+          "totalHalere"
+        ]
+      },
+      "OrderCreatedDto": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string",
+            "description": "Kód rezervace pro výdej.",
+            "example": "K7P2"
+          },
+          "cancelToken": {
+            "type": "string",
+            "description": "Tajný token pro odkaz na zrušení. Vrací se jen jednou, při vytvoření.",
+            "example": "q0vW3f9Yx8m2A1bC4dE5fG6hI7jK8lM9nO0pQ1rS2tU"
+          },
+          "pickupDate": {
+            "type": "string",
+            "format": "date",
+            "example": "2026-12-12"
+          },
+          "pickupSlot": {
+            "type": "string",
+            "example": "06:30-09:00"
+          },
+          "customerName": {
+            "type": "string",
+            "example": "Jana Nováková"
+          },
+          "status": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/OrderStatus"
+              }
+            ]
+          },
+          "source": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/OrderSource"
+              }
+            ]
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OrderItemSummaryDto"
+            }
+          },
+          "totalHalere": {
+            "type": "number",
+            "description": "Celková cena v haléřích.",
+            "example": 2100
+          }
+        },
+        "required": [
+          "code",
+          "cancelToken",
+          "pickupDate",
+          "pickupSlot",
+          "customerName",
+          "status",
+          "source",
+          "items",
+          "totalHalere"
+        ]
+      },
+      "OrderErrorCode": {
+        "type": "string",
+        "enum": [
+          "INVALID_PHONE",
+          "INVALID_DATE",
+          "DUPLICATE_PRODUCT",
+          "INVALID_QUANTITY",
+          "NO_ITEMS",
+          "UNKNOWN_SLOT",
+          "DAY_NOT_ORDERABLE",
+          "PRODUCT_NOT_AVAILABLE",
+          "CAPACITY_EXCEEDED",
+          "VALIDATION_ERROR",
+          "TOO_MANY_REQUESTS",
+          "BAKERY_NOT_CONFIGURED",
+          "TEMPORARILY_UNAVAILABLE",
+          "INTERNAL_ERROR"
+        ],
+        "description": "400: VALIDATION_ERROR (DTO, details.messages), INVALID_PHONE, INVALID_DATE, DUPLICATE_PRODUCT, UNKNOWN_SLOT (INVALID_QUANTITY, NO_ITEMS jen mimo web). 409: DAY_NOT_ORDERABLE (details.reason), PRODUCT_NOT_AVAILABLE (details.productId), CAPACITY_EXCEEDED (details.productId, productName, remaining, requested). 429: TOO_MANY_REQUESTS. 503: BAKERY_NOT_CONFIGURED, TEMPORARILY_UNAVAILABLE. 500: INTERNAL_ERROR."
+      },
+      "OrderErrorDto": {
+        "type": "object",
+        "properties": {
+          "statusCode": {
+            "type": "number",
+            "example": 409
+          },
+          "code": {
+            "example": "CAPACITY_EXCEEDED",
+            "description": "400: VALIDATION_ERROR (DTO, details.messages), INVALID_PHONE, INVALID_DATE, DUPLICATE_PRODUCT, UNKNOWN_SLOT (INVALID_QUANTITY, NO_ITEMS jen mimo web). 409: DAY_NOT_ORDERABLE (details.reason), PRODUCT_NOT_AVAILABLE (details.productId), CAPACITY_EXCEEDED (details.productId, productName, remaining, requested). 429: TOO_MANY_REQUESTS. 503: BAKERY_NOT_CONFIGURED, TEMPORARILY_UNAVAILABLE. 500: INTERNAL_ERROR.",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/OrderErrorCode"
+              }
+            ]
+          },
+          "message": {
+            "type": "string",
+            "example": "Rohlík: zbývá jen 3 ks."
+          },
+          "details": {
+            "type": "object",
+            "additionalProperties": true,
+            "description": "Upřesnění, např. { productId, productName, remaining, requested } nebo { reason }."
+          }
+        },
+        "required": [
+          "statusCode",
+          "code",
+          "message"
         ]
       }
     }

@@ -4,8 +4,16 @@
 export type { AvailabilityDto } from './models/availability-dto';
 export type { CatalogDto } from './models/catalog-dto';
 export type { CatalogProductDto } from './models/catalog-product-dto';
+export type { CreatePublicOrderDto } from './models/create-public-order-dto';
 export type { DayAvailabilityDto } from './models/day-availability-dto';
 export type { DayUnavailableErrorDto } from './models/day-unavailable-error-dto';
 export type { DayUnavailableReason } from './models/day-unavailable-reason';
 export type { HealthDto } from './models/health-dto';
 export type { HealthStatus } from './models/health-status';
+export type { OrderCreatedDto } from './models/order-created-dto';
+export type { OrderErrorCode } from './models/order-error-code';
+export type { OrderErrorDto } from './models/order-error-dto';
+export type { OrderItemInputDto } from './models/order-item-input-dto';
+export type { OrderItemSummaryDto } from './models/order-item-summary-dto';
+export type { OrderSource } from './models/order-source';
+export type { OrderStatus } from './models/order-status';
