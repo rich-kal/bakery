@@ -4,7 +4,7 @@ import { rxResource } from '@angular/core/rxjs-interop';
 import { Router, RouterLink } from '@angular/router';
 import { ProductionService } from '@pekarna/api-client';
 import { catchError, forkJoin, map, of, throwError } from 'rxjs';
-import { LOGIN_PATH, RETURN_PARAM, Session, isUnauthenticated } from '../auth/session';
+import { isUnauthenticated } from '../auth/session';
 import { addDays, formatDayLong, formatDayShort, formatInstant, formatTimestamp, isCalendarDate } from './dates';
 import { buildPlanView } from './production-view';
 
@@ -51,6 +51,8 @@ import { buildPlanView } from './production-view';
       </div>
     } @else if (data.isLoading() && !view()) {
       <p class="mt-6 text-lg" role="status">Načítám plán výroby…</p>
+    } @else if (sessionExpired()) {
+      <p class="mt-6 text-lg" role="status">Přihlášení vypršelo, přesměrovávám na přihlášení…</p>
     } @else if (data.error()) {
       <div class="mt-6 rounded-lg border-2 border-danger bg-surface-raised p-4" role="alert">
         <p class="font-semibold text-danger">Plán výroby se nepodařilo načíst.</p>
@@ -90,109 +92,133 @@ import { buildPlanView } from './production-view';
           Na tento den není co péct: žádný výrobek se nepeče a nikdo nic neobjednal.
         </p>
       } @else {
-        <table class="mt-6 w-full border-collapse text-left text-base print:mt-4" data-testid="plan-table">
-          <caption class="sr-only">
-            Plán výroby na
-            {{
-              formatDayLong(v.date)
-            }}
-          </caption>
-          <colgroup span="4"></colgroup>
-          @if (v.historyDates.length > 0) {
-            <colgroup [attr.span]="v.historyDates.length" class="bg-surface"></colgroup>
-          }
-          <thead>
-            <tr class="border-b-2 border-ink align-bottom">
-              <th scope="col" [attr.rowspan]="v.historyDates.length > 0 ? 2 : null" class="py-2 pr-2">Výrobek</th>
-              <th scope="col" [attr.rowspan]="v.historyDates.length > 0 ? 2 : null" class="px-1.5 py-2 text-right">
-                Objednáno
-              </th>
-              <th scope="col" [attr.rowspan]="v.historyDates.length > 0 ? 2 : null" class="px-1.5 py-2 text-right">
-                Rezerva
-              </th>
-              <th scope="col" [attr.rowspan]="v.historyDates.length > 0 ? 2 : null" class="px-1.5 py-2 text-right">
-                Napéct
-              </th>
-              @if (v.historyDates.length > 0) {
-                <th
-                  scope="colgroup"
-                  [attr.colspan]="v.historyDates.length"
-                  class="border-l-2 border-line px-2 pt-2 text-center text-base font-semibold"
-                >
-                  Historie stejných dnů
-                  <span class="block text-sm font-normal text-ink-muted">objednáno / vyzvednuto / nevyzvednuto</span>
-                </th>
-              }
-            </tr>
+        <!-- Na úzkém mobilu se posouvá jen tabulka, ne celá stránka (relative: i caption sr-only zůstane uvnitř). -->
+        <div class="relative mt-6 overflow-x-auto print:mt-4 print:overflow-visible">
+          <table
+            class="w-full min-w-[44rem] border-collapse text-left text-base print:min-w-0"
+            [class.table-fixed]="v.historyDates.length > 0"
+            data-testid="plan-table"
+          >
+            <caption class="sr-only">
+              Plán výroby na
+              {{
+                formatDayLong(v.date)
+              }}
+            </caption>
+            <!--
+              Pevné šířky (table-fixed): historie dostane skoro polovinu, aby se vešla na tablet (736 px)
+              i na A4 (703 px) bez posunu. V tisku je popisek rezervy skrytý a „napéct“ větší.
+            -->
+            <colgroup>
+              <col [class]="v.historyDates.length > 0 ? 'w-[16%] print:w-[15%]' : ''" />
+              <col [class]="v.historyDates.length > 0 ? 'w-[13%]' : ''" />
+              <col [class]="v.historyDates.length > 0 ? 'w-[13%] print:w-[10%]' : ''" />
+              <col [class]="v.historyDates.length > 0 ? 'w-[11%] print:w-[16%]' : ''" />
+            </colgroup>
             @if (v.historyDates.length > 0) {
-              <tr class="border-b-2 border-ink">
-                @for (d of v.historyDates; track d; let first = $first) {
+              <colgroup class="bg-surface">
+                @for (d of v.historyDates; track d) {
+                  <col class="w-[11.75%] print:w-[11.5%]" />
+                }
+              </colgroup>
+            }
+            <thead>
+              <tr class="border-b-2 border-ink align-bottom">
+                <th scope="col" [attr.rowspan]="v.historyDates.length > 0 ? 2 : null" class="py-2 pr-2">Výrobek</th>
+                <th scope="col" [attr.rowspan]="v.historyDates.length > 0 ? 2 : null" class="px-1.5 py-2 text-right">
+                  Objednáno
+                </th>
+                <th scope="col" [attr.rowspan]="v.historyDates.length > 0 ? 2 : null" class="px-1.5 py-2 text-right">
+                  Rezerva
+                </th>
+                <th scope="col" [attr.rowspan]="v.historyDates.length > 0 ? 2 : null" class="px-1.5 py-2 text-right">
+                  Napéct
+                </th>
+                @if (v.historyDates.length > 0) {
                   <th
-                    scope="col"
-                    class="px-1 pb-2 text-center text-sm font-semibold whitespace-nowrap"
-                    [class.border-l-2]="first"
-                    [class.border-line]="first"
+                    scope="colgroup"
+                    [attr.colspan]="v.historyDates.length"
+                    class="border-l-2 border-line px-1 pt-2 text-center text-base font-semibold"
                   >
-                    {{ formatDayShort(d) }}
+                    Historie stejných dnů
+                    <span class="block text-base font-normal text-ink-muted"
+                      >objednáno / vyzvednuto / nevyzvednuto</span
+                    >
                   </th>
                 }
               </tr>
-            }
-          </thead>
-          <tbody>
-            @for (row of v.rows; track row.productId) {
-              <tr
-                class="border-b border-line align-middle break-inside-avoid"
-                [class.bg-warn-surface]="row.orderedAfterCutoff > 0"
-                [attr.data-after-cutoff]="row.orderedAfterCutoff > 0 ? 'true' : null"
-              >
-                <th scope="row" class="py-3 pr-1.5 text-lg font-semibold">
-                  {{ row.name }}
-                  @if (!row.onBakeDay) {
-                    <span class="block text-sm font-normal text-ink-muted">ten den se nepeče, jen objednávky</span>
+              @if (v.historyDates.length > 0) {
+                <tr class="border-b-2 border-ink">
+                  @for (d of v.historyDates; track d; let first = $first) {
+                    <th
+                      scope="col"
+                      class="px-1 pb-2 text-center text-base font-semibold whitespace-nowrap"
+                      [class.border-l-2]="first"
+                      [class.border-line]="first"
+                    >
+                      {{ formatDayShort(d) }}
+                    </th>
                   }
-                </th>
-                <td class="px-1.5 py-3 text-right text-xl tabular-nums print:text-2xl" data-col="ordered">
-                  {{ row.ordered }}
-                  @if (row.orderedAfterCutoff > 0) {
-                    <span class="block text-sm font-bold whitespace-nowrap text-warn" data-col="after-cutoff">
-                      z toho {{ row.orderedAfterCutoff }} po uzávěrce
-                    </span>
-                  }
-                </td>
-                <td class="px-1.5 py-3 text-right text-xl tabular-nums print:text-2xl" data-col="buffer">
-                  {{ row.buffer }}
-                  <span class="block text-sm text-ink-muted print:hidden">{{ row.bufferHint }}</span>
-                </td>
-                <td class="px-1.5 py-3 text-right whitespace-nowrap" data-col="to-bake">
-                  <span class="text-4xl leading-none font-extrabold tabular-nums print:text-5xl">{{ row.toBake }}</span>
-                  <span class="ml-0.5 text-sm text-ink-muted">{{ row.unit }}</span>
-                </td>
-                @for (day of row.history; track $index; let first = $first) {
-                  <td
-                    class="px-1 py-3 text-center text-sm whitespace-nowrap tabular-nums"
-                    [class.border-l-2]="first"
-                    [class.border-line]="first"
-                    data-col="history"
-                  >
-                    @if (day) {
-                      <span class="sr-only">objednáno </span>{{ day.ordered
-                      }}<span aria-hidden="true" class="px-px text-ink-muted">/</span
-                      ><span class="sr-only">, vyzvednuto </span>{{ day.pickedUp
-                      }}<span aria-hidden="true" class="px-px text-ink-muted">/</span
-                      ><span class="sr-only">, nevyzvednuto </span
-                      ><span [class.font-bold]="day.noShow > 0" [class.text-danger]="day.noShow > 0">{{
-                        day.noShow
-                      }}</span>
-                    } @else {
-                      <span aria-hidden="true">–</span><span class="sr-only">bez údajů</span>
+                </tr>
+              }
+            </thead>
+            <tbody>
+              @for (row of v.rows; track row.productId) {
+                <tr
+                  class="border-b border-line align-middle break-inside-avoid"
+                  [class.bg-warn-surface]="row.orderedAfterCutoff > 0"
+                  [attr.data-after-cutoff]="row.orderedAfterCutoff > 0 ? 'true' : null"
+                >
+                  <th scope="row" class="py-3 pr-1.5 text-lg font-semibold print:text-base">
+                    {{ row.name }}
+                    @if (!row.onBakeDay) {
+                      <span class="block text-base font-normal text-ink-muted">ten den se nepeče, jen objednávky</span>
+                    }
+                  </th>
+                  <td class="px-1.5 py-3 text-right text-xl tabular-nums print:text-2xl" data-col="ordered">
+                    {{ row.ordered }}
+                    @if (row.orderedAfterCutoff > 0) {
+                      <span class="block text-base leading-tight font-bold text-warn" data-col="after-cutoff">
+                        z toho {{ row.orderedAfterCutoff }} po uzávěrce
+                      </span>
                     }
                   </td>
-                }
-              </tr>
-            }
-          </tbody>
-        </table>
+                  <td class="px-1.5 py-3 text-right text-xl tabular-nums print:text-2xl" data-col="buffer">
+                    {{ row.buffer }}
+                    <span class="block text-base leading-tight text-ink-muted print:hidden">{{ row.bufferHint }}</span>
+                  </td>
+                  <td class="px-1.5 py-3 text-right" data-col="to-bake">
+                    <span class="text-4xl leading-none font-extrabold tabular-nums print:text-5xl">{{
+                      row.toBake
+                    }}</span>&ngsp;<span class="text-base text-ink-muted print:block">{{ row.unit }}</span>
+                  </td>
+                  @for (day of row.history; track $index; let first = $first) {
+                    <td
+                      class="px-1 py-3 text-center text-base tabular-nums print:px-0.5 print:text-sm"
+                      [class.border-l-2]="first"
+                      [class.border-line]="first"
+                      data-col="history"
+                    >
+                      @if (day) {
+                        <span class="sr-only">objednáno </span>{{ day.ordered
+                        }}<span aria-hidden="true" class="px-px text-ink-muted">/</span><wbr /><span class="sr-only"
+                          >, vyzvednuto </span
+                        >{{ day.pickedUp }}<span aria-hidden="true" class="px-px text-ink-muted">/</span><wbr /><span
+                          class="sr-only"
+                          >, nevyzvednuto </span
+                        ><span [class.font-bold]="day.noShow > 0" [class.text-danger]="day.noShow > 0">{{
+                          day.noShow
+                        }}</span>
+                      } @else {
+                        <span aria-hidden="true">–</span><span class="sr-only">bez údajů</span>
+                      }
+                    </td>
+                  }
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
         @if (!v.historyAvailable) {
           <p class="mt-3 text-ink-muted print:hidden" role="status">Historii se nepodařilo načíst, plán platí.</p>
         }
@@ -204,7 +230,6 @@ import { buildPlanView } from './production-view';
 })
 export class ProductionPage {
   private readonly production = inject(ProductionService);
-  private readonly session = inject(Session);
   private readonly router = inject(Router);
   private readonly document = inject(DOCUMENT);
 
@@ -221,19 +246,15 @@ export class ProductionPage {
     stream: ({ params }) =>
       forkJoin({
         plan: this.production.getProductionPlan(params),
-        // Historie je doplněk: když selže, plán se ukáže i bez ní.
-        history: this.production.getProductionHistory(params).pipe(catchError(() => of(null))),
-      }).pipe(
-        map(({ plan, history }) => buildPlanView(plan, history)),
-        catchError((err: unknown) => {
-          if (isUnauthenticated(err)) {
-            this.session.clear();
-            void this.router.navigate([LOGIN_PATH], { queryParams: { [RETURN_PARAM]: this.router.url } });
-          }
-          return throwError(() => err);
-        }),
-      ),
+        // Historie je doplněk: když selže, plán se ukáže i bez ní. 401 ale ne: tu řeší authInterceptor.
+        history: this.production
+          .getProductionHistory(params)
+          .pipe(catchError((err: unknown) => (isUnauthenticated(err) ? throwError(() => err) : of(null)))),
+      }).pipe(map(({ plan, history }) => buildPlanView(plan, history))),
   });
+
+  /** Přihlášení vypršelo: authInterceptor přesměrovává na přihlášení, chyba se neukazuje. */
+  readonly sessionExpired = computed(() => isUnauthenticated(this.data.error()));
 
   readonly view = computed(() => (this.data.hasValue() ? this.data.value() : null));
 

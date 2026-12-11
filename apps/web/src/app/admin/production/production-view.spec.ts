@@ -75,6 +75,15 @@ describe('buildPlanView', () => {
     expect(view.rows.some((r) => r.productId === 'x')).toBe(false);
   });
 
+  it('zavřený den: popisek rezervy „nepeče se“ místo nastavení výrobku', () => {
+    const view = buildPlanView({ ...plan, open: false }, history);
+
+    expect(view.rows.map((r) => [r.buffer, r.bufferHint])).toEqual([
+      [5, 'nepeče se'],
+      [0, 'nepeče se'],
+    ]);
+  });
+
   it('bez historie: žádné sloupce, historyAvailable false', () => {
     const view = buildPlanView(plan, null);
 
@@ -88,7 +97,7 @@ describe('bufferHint', () => {
   it('popíše nastavení rezervy', () => {
     expect(bufferHint(5, 0, 'ks')).toBe('5\u00a0ks');
     expect(bufferHint(0, 0.1, 'ks')).toBe('10\u00a0%');
-    expect(bufferHint(20, 0.15, 'bochník')).toBe('větší z 20\u00a0bochník a 15\u00a0%');
+    expect(bufferHint(20, 0.15, 'bochník')).toBe('větší z 20\u00a0bochník, 15\u00a0%');
     expect(bufferHint(0, 0, 'ks')).toBe('bez rezervy');
   });
 });

@@ -196,10 +196,19 @@ describe('ProductionPage', () => {
     expect(el.querySelector('[data-testid="open-note"]')).toBeNull();
   });
 
-  it('výrobek mimo den pečení je označený', async () => {
-    const { el } = await render({ plan: of(plan({ products: [item({ onBakeDay: false })] })) });
+  it('výrobek mimo den pečení je označený a rezerva ukazuje 0 z API, ne nastavení výrobku', async () => {
+    const { el } = await render({
+      plan: of(plan({ products: [item({ onBakeDay: false, ordered: 3, buffer: 0, toBake: 3 })] })),
+    });
 
     expect(el.querySelector('tbody th')?.textContent).toContain('ten den se nepeče');
+    expect(cell(el.querySelector('tbody tr')!, 'buffer')).toBe('0 nepeče se');
+  });
+
+  it('tabulka je v kontejneru s vlastním vodorovným posunem (mobil)', async () => {
+    const { el } = await render();
+
+    expect(el.querySelector('[data-testid="plan-table"]')?.parentElement?.className).toContain('overflow-x-auto');
   });
 
   it('přepínání dne: odkazy na předchozí a další den', async () => {
@@ -238,21 +247,19 @@ describe('ProductionPage', () => {
     expect(el.textContent).not.toMatch(/503|Service/);
   });
 
-  it('prošlé přihlášení (401) vede na přihlášení s návratem', async () => {
-    const navigate = vi.fn().mockResolvedValue(true);
-    const getProductionPlan = vi.fn(() => throwError(() => new HttpErrorResponse({ status: 401 })));
-    TestBed.configureTestingModule({
-      providers: [
-        provideRouter([]),
-        { provide: ProductionService, useValue: { getProductionPlan, getProductionHistory: () => of(history) } },
-        { provide: AuthService, useValue: {} },
-      ],
-    });
-    vi.spyOn(TestBed.inject(Router), 'navigate').mockImplementation(navigate);
-    const fixture = TestBed.createComponent(ProductionPage);
-    await fixture.whenStable();
+  it('401 u plánu: bez chybové hlášky (přesměrování dělá authInterceptor)', async () => {
+    const { el } = await render({ plan: throwError(() => new HttpErrorResponse({ status: 401 })) });
 
-    expect(navigate).toHaveBeenCalledWith(['/admin/prihlaseni'], { queryParams: { navrat: '/' } });
+    expect(el.querySelector('[role="alert"]')).toBeNull();
+    expect(el.querySelector('[role="status"]')?.textContent).toContain('Přihlášení vypršelo');
+  });
+
+  it('401 u historie se nespolkne jako „historie nedostupná“', async () => {
+    const { el } = await render({ history: throwError(() => new HttpErrorResponse({ status: 401 })) });
+
+    expect(el.querySelector('[data-testid="plan-table"]')).toBeNull();
+    expect(el.textContent).not.toContain('Historii se nepodařilo načíst');
+    expect(el.textContent).toContain('Přihlášení vypršelo');
   });
 
   it('tlačítko Tisk otevře tisk prohlížeče', async () => {

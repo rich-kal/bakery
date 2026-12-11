@@ -31,11 +31,11 @@ export interface PlanView {
 /** Nezlomitelná mezera: „15 %“ ani „5 ks“ se nerozdělí na dva řádky. */
 const NBSP = '\u00a0';
 
-/** Jak je rezerva u výrobku nastavená (popisek pod číslem rezervy). */
+/** Jak je rezerva u výrobku nastavená (popisek pod číslem rezervy; platí větší z hodnot, viz API `buffer`). */
 export function bufferHint(bufferPcs: number, bufferPct: number, unit: string): string {
   const pct = Math.round(bufferPct * 100);
   if (bufferPcs > 0 && pct > 0) {
-    return `větší z ${bufferPcs}${NBSP}${unit} a ${pct}${NBSP}%`;
+    return `větší z ${bufferPcs}${NBSP}${unit}, ${pct}${NBSP}%`;
   }
   if (bufferPcs > 0) {
     return `${bufferPcs}${NBSP}${unit}`;
@@ -64,7 +64,8 @@ export function buildPlanView(plan: ProductionPlanDto, history: ProductionHistor
       ordered: p.ordered,
       orderedAfterCutoff: p.orderedAfterCutoff,
       buffer: p.buffer,
-      bufferHint: bufferHint(p.bufferPcs, p.bufferPct, p.unit),
+      // V zavřený den a mimo den pečení je rezerva z API 0; nastavení výrobku by vedle nuly mátlo.
+      bufferHint: plan.open && p.onBakeDay ? bufferHint(p.bufferPcs, p.bufferPct, p.unit) : 'nepeče se',
       toBake: p.toBake,
       onBakeDay: p.onBakeDay,
       history: historyDates.map((date) => days?.find((d) => d.date === date) ?? null),
