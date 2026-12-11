@@ -1,5 +1,6 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { OrderSource, OrderStatus } from '../../generated/prisma/enums.js';
+import { ORDER_ERROR_CODES, type OrderErrorCode } from '../order-error.js';
 
 export class OrderItemSummaryDto {
   @ApiProperty()
@@ -53,18 +54,22 @@ export class OrderCreatedDto {
   totalHalere!: number;
 }
 
-/** Tělo chybové odpovědi objednávky (400/409/503 s kódem z `OrderErrorCode`). */
+/** Tělo každé chybové odpovědi objednávky (400/409/429/500/503) s kódem z `OrderErrorCode`. */
 export class OrderErrorDto {
   @ApiProperty({ example: 409 })
   statusCode!: number;
 
   @ApiProperty({
+    enum: ORDER_ERROR_CODES,
+    enumName: 'OrderErrorCode',
     example: 'CAPACITY_EXCEEDED',
     description:
-      'INVALID_PHONE | INVALID_DATE | DUPLICATE_PRODUCT | INVALID_QUANTITY | NO_ITEMS | UNKNOWN_SLOT | ' +
-      'DAY_NOT_ORDERABLE | PRODUCT_NOT_AVAILABLE | CAPACITY_EXCEEDED | BAKERY_NOT_CONFIGURED',
+      '400: VALIDATION_ERROR (DTO, details.messages), INVALID_PHONE, INVALID_DATE, DUPLICATE_PRODUCT, UNKNOWN_SLOT ' +
+      '(INVALID_QUANTITY, NO_ITEMS jen mimo web). 409: DAY_NOT_ORDERABLE (details.reason), PRODUCT_NOT_AVAILABLE ' +
+      '(details.productId), CAPACITY_EXCEEDED (details.productId, productName, remaining, requested). ' +
+      '429: TOO_MANY_REQUESTS. 503: BAKERY_NOT_CONFIGURED, TEMPORARILY_UNAVAILABLE. 500: INTERNAL_ERROR.',
   })
-  code!: string;
+  code!: OrderErrorCode;
 
   @ApiProperty({ example: 'Rohlík: zbývá jen 3 ks.' })
   message!: string;

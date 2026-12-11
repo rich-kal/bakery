@@ -24,14 +24,23 @@ describe('POST /api/public/orders bez DB: validace, throttler, trust proxy', () 
 
   const post = (payload: unknown, ip?: string) => postOrder(app.getHttpServer(), payload, ip);
 
-  it('bez souhlasu se zpracováním údajů → 400', async () => {
-    await post(body({ consent: false })).expect(400);
+  /** Chyba DTO má stejný tvar jako ostatní chyby objednávky (OrderErrorDto). */
+  async function expectValidationError(payload: unknown, messagePart?: string) {
+    const res = await post(payload).expect(400);
+    expect(res.body).toMatchObject({ statusCode: 400, code: 'VALIDATION_ERROR', message: expect.any(String) });
+    expect(res.body.details.messages).toEqual(expect.arrayContaining([expect.any(String)]));
+    if (messagePart) expect(res.body.details.messages.join('\n')).toContain(messagePart);
+    return res;
+  }
+
+  it('bez souhlasu se zpracováním údajů → 400 VALIDATION_ERROR', async () => {
+    await expectValidationError(body({ consent: false }), 'souhlasu');
     const { consent: _c, ...withoutConsent } = body();
-    await post(withoutConsent).expect(400);
+    await expectValidationError(withoutConsent, 'souhlasu');
   });
 
-  it('neznámé pole → 400 (forbidNonWhitelisted)', async () => {
-    await post(body({ status: 'PICKED_UP' })).expect(400);
+  it('neznámé pole → 400 VALIDATION_ERROR (forbidNonWhitelisted)', async () => {
+    await expectValidationError(body({ status: 'PICKED_UP' }), 'status');
   });
 
   it.each([
@@ -41,8 +50,13 @@ describe('POST /api/public/orders bez DB: validace, throttler, trust proxy', () 
     ['špatné datum', { pickupDate: '5. 3. 2031' }],
     ['prázdné jméno', { customerName: '   ' }],
     ['špatný e-mail', { email: 'jana@' }],
-  ])('%s → 400', async (_name, overrides) => {
-    await post(body(overrides)).expect(400);
+  ])('%s → 400 VALIDATION_ERROR', async (_name, overrides) => {
+    await expectValidationError(body(overrides));
+  });
+
+  it('nečitelný JSON → 400 (tvar Nestu: body parser běží před routou, filtr endpointu ho nevidí)', async () => {
+    const res = await post('{"items": [').set('Content-Type', 'application/json');
+    expect(res.status).toBe(400);
   });
 
   it('neplatný telefon → 400 INVALID_PHONE', async () => {
@@ -62,7 +76,8 @@ describe('POST /api/public/orders bez DB: validace, throttler, trust proxy', () 
   it('6. požadavek za minutu ze stejné IP → 429, jiná IP projde', async () => {
     const ip = '203.0.113.7';
     for (let i = 0; i < 5; i++) await post({}, ip).expect(400);
-    await post({}, ip).expect(429);
+    const res = await post({}, ip).expect(429);
+    expect(res.body).toMatchObject({ statusCode: 429, code: 'TOO_MANY_REQUESTS' });
     await post({}, '203.0.113.8').expect(400);
   });
 

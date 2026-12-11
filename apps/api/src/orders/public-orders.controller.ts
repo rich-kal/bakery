@@ -3,6 +3,7 @@ import {
   ApiBadRequestResponse,
   ApiConflictResponse,
   ApiCreatedResponse,
+  ApiInternalServerErrorResponse,
   ApiOperation,
   ApiServiceUnavailableResponse,
   ApiTags,
@@ -38,15 +39,20 @@ export class PublicOrdersController {
     summary: 'Zákazník vytvoří rezervaci (bez přihlášení). Vrací kód rezervace a token pro zrušení.',
   })
   @ApiCreatedResponse({ type: OrderCreatedDto })
-  @ApiBadRequestResponse({ type: OrderErrorDto, description: 'Neplatný vstup.' })
+  @ApiBadRequestResponse({ type: OrderErrorDto, description: 'Neplatný vstup (VALIDATION_ERROR a další kódy 400).' })
   @ApiConflictResponse({
     type: OrderErrorDto,
     description: 'Den nejde objednat, výrobek není dostupný nebo nezbývá dost kusů.',
   })
   @ApiTooManyRequestsResponse({
-    description: `Víc než ${PUBLIC_ORDER_RATE_LIMIT.limit} objednávek za minutu z jedné IP.`,
+    type: OrderErrorDto,
+    description: `Víc než ${PUBLIC_ORDER_RATE_LIMIT.limit} objednávek za minutu z jedné IP (TOO_MANY_REQUESTS).`,
   })
-  @ApiServiceUnavailableResponse({ type: OrderErrorDto, description: 'Pekárna nemá nastavení.' })
+  @ApiServiceUnavailableResponse({
+    type: OrderErrorDto,
+    description: 'Pekárna nemá nastavení (BAKERY_NOT_CONFIGURED) nebo DB nestíhá (TEMPORARILY_UNAVAILABLE).',
+  })
+  @ApiInternalServerErrorResponse({ type: OrderErrorDto, description: 'Neočekávaná chyba (INTERNAL_ERROR).' })
   async create(@Body() dto: CreatePublicOrderDto): Promise<OrderCreatedDto> {
     const { website, consent: _consent, ...input } = dto;
     if (website) {
