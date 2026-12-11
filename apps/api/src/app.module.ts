@@ -11,6 +11,7 @@ import { HealthController } from './health/health.controller.js';
 import { loggerParams } from './logger.js';
 import { OrdersModule } from './orders/orders.module.js';
 import { PrismaModule } from './prisma/prisma.module.js';
+import { ProductionModule } from './production/production.module.js';
 
 @Module({})
 export class AppModule {
@@ -31,6 +32,7 @@ export class AppModule {
         CatalogModule,
         BakeryModule,
         OrdersModule,
+        ProductionModule,
       ],
       controllers: [HealthController],
     };
