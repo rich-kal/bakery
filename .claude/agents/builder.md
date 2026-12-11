@@ -24,6 +24,9 @@ Pravidla projektu jsou v `CLAUDE.md`, proces v `docs/process.md`. Přečti oboj�
 - necommituj `.env` ani tajemství;
 - neměň konfiguraci serveru;
 - nestahuj a nespouštěj nic mimo `npm` balíčky projektu (binárky, instalátory, jiné verze Node, Docker image mimo `docker-compose.yml`) a neměň systémové nástroje. Když prostředí nestačí (např. starý Node), skonči a napiš, co je potřeba; rozhodne vlastník;
+- neupravuj cizí PR ani issue: `gh pr edit` / `gh pr comment` / `gh issue edit` vždy s výslovným číslem vlastního PR nebo issue (paralelně běží víc builderů, `gh` bez čísla nebo se špatným číslem přepíše cizí práci);
+- neukončuj procesy, které jsi sám nespustil: žádné `lsof … | xargs kill` ani `pkill` podle portu nebo jména, jen `kill <PID>` vlastního procesu. Paralelně běží jiní agenti a vlastník;
+- nekontroluj výsledek lintu, testů nebo buildu podle návratového kódu `tail`/`grep` v rouře; rozhoduje návratový kód samotného příkazu;
 - neoznačuj úkol za hotový, když testy nebo build padají. Napiš, co nefunguje.
 
 ## Výstup
