@@ -43,7 +43,7 @@ describe('prepareOrder: normalizace a kontroly bez DB', () => {
     });
   });
 
-  it('položky seřadí podle productId (stejné pořadí jako zámky)', () => {
+  it('položky seřadí podle productId', () => {
     const order = prepareOrder(
       input({
         items: [

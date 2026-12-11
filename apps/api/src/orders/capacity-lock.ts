@@ -9,10 +9,11 @@ export function capacityLockKey(date: CalendarDate, productId: string): string {
 /**
  * Pravidlo 2: zamkne kapacitu výrobků na den do konce transakce (`pg_advisory_xact_lock`).
  *
- * - Zámky se berou **seřazené** podle id výrobku. Dvě objednávky se stejnými výrobky v jiném
- *   pořadí tak čekají jedna na druhou, místo aby se zablokovaly navzájem (deadlock).
- * - Klíč je 64bitový hash řetězce (`hashtextextended`). Kolize dvou různých dvojic je možná,
- *   ale neškodná: jen by na sebe zbytečně počkaly dvě nesouvisející objednávky.
+ * - Klíč zámku je 64bitový hash řetězce (`hashtextextended`). Klíče se spočítají jedním dotazem
+ *   a zamykají **seřazené podle hodnoty klíče** (a bez duplicit). Pořadí zámků je tak pro všechny
+ *   transakce stejné i v případě, že by dvě různé dvojice (den, výrobek) měly stejný hash:
+ *   dvě objednávky se stejnými výrobky v jiném pořadí na sebe jen počkají, deadlock nevznikne.
+ * - Kolize hashe je neškodná: nesouvisející objednávky by na sebe zbytečně počkaly.
  * - Zámek se uvolní sám s koncem transakce (commit i rollback), nejde ho zapomenout.
  * - Advisory zámek místo `SELECT … FOR UPDATE` na `Product`: zamyká jen daný den, ne výrobek
  *   pro všechny dny, a funguje i bez řádku, který by šlo zamknout.
@@ -22,11 +23,24 @@ export async function lockCapacity(
   date: CalendarDate,
   productIds: readonly string[],
 ): Promise<void> {
-  const sorted = [...new Set(productIds)].sort();
-  for (const productId of sorted) {
-    // Postupně, ne jedním dotazem přes unnest: pořadí volání funkcí v jednom SELECTu Postgres nezaručuje.
-    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${capacityLockKey(date, productId)}, 0))`;
+  if (productIds.length === 0) return;
+  const names = productIds.map((productId) => capacityLockKey(date, productId));
+  const rows = await tx.$queryRaw<{ key: string }[]>`
+    SELECT DISTINCT hashtextextended(name, 0)::text AS key FROM unnest(${names}::text[]) AS name`;
+  const keys = sortLockKeys(rows.map((row) => row.key));
+  for (const key of keys) {
+    // Postupně, ne jedním dotazem: pořadí volání funkcí v jednom SELECTu Postgres nezaručuje.
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(${key}::bigint)`;
   }
+}
+
+/** Seřadí klíče zámků (bigint jako text) číselně a vzestupně, bez duplicit. */
+export function sortLockKeys(keys: readonly string[]): string[] {
+  return [...new Set(keys)].sort((a, b) => {
+    const x = BigInt(a);
+    const y = BigInt(b);
+    return x < y ? -1 : x > y ? 1 : 0;
+  });
 }
 
 /**

@@ -38,7 +38,7 @@ export interface NewOrder {
 export interface PreparedOrder {
   pickupDate: CalendarDate;
   pickupSlot: string;
-  /** Seřazené podle `productId` (stejné pořadí jako zámky). */
+  /** Seřazené podle `productId` (stabilní pořadí položek; zámky si řadí `lockCapacity` podle klíče). */
   items: NewOrderItem[];
   customerName: string;
   phone: string;
