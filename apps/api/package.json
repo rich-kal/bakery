@@ -13,7 +13,8 @@
     "build": "prisma generate && tsc -p tsconfig.build.json",
     "spec": "prisma generate && node --import @swc-node/register/esm-register src/openapi/generate.ts",
     "db:migrate:deploy": "prisma migrate deploy",
-    "db:migrate:dev": "prisma migrate dev"
+    "db:migrate:dev": "prisma migrate dev",
+    "db:seed": "prisma generate && node --import @swc-node/register/esm-register src/seed/main.ts"
   },
   "dependencies": {
     "@date-fns/tz": "^1.5.0",
