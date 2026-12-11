@@ -3,14 +3,13 @@
  * data jako kalendářní den `YYYY-MM-DD` (Europe/Prague), bez času.
  */
 
-const czk = new Intl.NumberFormat('cs-CZ', { minimumFractionDigits: 0, maximumFractionDigits: 2 });
+const czk = new Intl.NumberFormat('cs-CZ', { maximumFractionDigits: 0 });
+const czkWithHalere = new Intl.NumberFormat('cs-CZ', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
 /** 5900 → „59 Kč“, 450 → „4,50 Kč“. Mezi číslem a „Kč“ je nezlomitelná mezera. */
 export function formatCzk(halere: number): string {
   const crowns = halere / 100;
-  const text = Number.isInteger(crowns)
-    ? czk.format(crowns)
-    : new Intl.NumberFormat('cs-CZ', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(crowns);
+  const text = Number.isInteger(crowns) ? czk.format(crowns) : czkWithHalere.format(crowns);
   return `${text}\u00a0Kč`;
 }
 

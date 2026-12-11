@@ -150,7 +150,7 @@ describe('CustomerHome (zákaznická objednávka)', () => {
   async function type(id: string, value: string): Promise<void> {
     const input = el.querySelector<HTMLInputElement>(`#${id}`)!;
     input.value = value;
-    input.dispatchEvent(new Event('input'));
+    input.dispatchEvent(new Event('input', { bubbles: true }));
     input.dispatchEvent(new Event('blur'));
     await stable();
   }
@@ -167,6 +167,12 @@ describe('CustomerHome (zákaznická objednávka)', () => {
 
   function submitButton(): HTMLButtonElement {
     return el.querySelector<HTMLButtonElement>('button[type="submit"]')!;
+  }
+
+  /** Tlačítka jsou `aria-disabled` (zůstanou zaměřitelná a čtečka přečte nápovědu), ne `disabled`. */
+  function ariaDisabled(button: HTMLButtonElement): boolean {
+    expect(button.disabled).toBe(false);
+    return button.getAttribute('aria-disabled') === 'true';
   }
 
   function text(selector: string): string | undefined {
@@ -241,21 +247,39 @@ describe('CustomerHome (zákaznická objednávka)', () => {
 
       expect(product('Kváskový chléb').querySelector('[data-testid="remaining"]')?.textContent).toBe('zbývá 3 ks');
       expect(product('Kváskový chléb').querySelector('[aria-live]')?.textContent).toContain('3');
-      expect(plus('Kváskový chléb').disabled).toBe(true);
+      expect(ariaDisabled(plus('Kváskový chléb'))).toBe(true);
     });
 
-    it('vyprodaný výrobek nejde přidat', async () => {
+    it('u šedého „+“ vysvětlí, že víc už nezbývá (napojené přes aria-describedby)', async () => {
       await render();
+      await add('Kváskový chléb', 2);
+      expect(ariaDisabled(plus('Kváskový chléb'))).toBe(false);
+      expect(product('Kváskový chléb').querySelector('[data-testid="limit"]')).toBeNull();
 
-      expect(product('Vánočka').textContent).toContain('Vyprodáno');
-      expect(plus('Vánočka').disabled).toBe(true);
+      await add('Kváskový chléb');
+
+      const button = plus('Kváskový chléb');
+      const hint = el.querySelector(`#${button.getAttribute('aria-describedby')}`);
+      expect(hint?.textContent?.trim()).toBe('Víc už nezbývá.');
+    });
+
+    it('vyprodaný výrobek nejde přidat a „+“ odkazuje na „Vyprodáno“', async () => {
+      await render();
+      await add('Vánočka');
+
+      expect(product('Vánočka').querySelector('[aria-live]')?.textContent).toContain('0');
+      expect(ariaDisabled(plus('Vánočka'))).toBe(true);
+      expect(el.querySelector(`#${plus('Vánočka').getAttribute('aria-describedby')}`)?.textContent?.trim()).toBe(
+        'Vyprodáno',
+      );
     });
   });
 
   describe('formulář', () => {
     it('odeslat je zakázané, dokud chybí pečivo nebo kontakt; chyby se ukážou u polí', async () => {
       await render();
-      expect(submitButton().disabled).toBe(true);
+      expect(ariaDisabled(submitButton())).toBe(true);
+      expect(submitButton().getAttribute('aria-describedby')).toBe('missing-hint');
       expect(text('#missing-hint')).toContain('pečivo');
 
       await type('customerName', '   ');
@@ -264,8 +288,51 @@ describe('CustomerHome (zákaznická objednávka)', () => {
       expect(text('#customerName-error')).toBe('Vyplňte prosím jméno.');
       expect(text('#phone-error')).toContain('Telefon není správně');
       expect(el.querySelector('#phone')?.getAttribute('aria-invalid')).toBe('true');
-      expect(submitButton().disabled).toBe(true);
+      expect(ariaDisabled(submitButton())).toBe(true);
       expect(api.createPublicOrder).not.toHaveBeenCalled();
+    });
+
+    it('klik na neúplnou objednávku ukáže všechny chyby a přesune focus na první (výdejní okno)', async () => {
+      await render();
+
+      submitButton().click();
+      await stable();
+
+      expect(api.createPublicOrder).not.toHaveBeenCalled();
+      expect(text('#slot-error')).toBe('Vyberte prosím čas vyzvednutí.');
+      expect(text('#products-error')).toContain('aspoň jedno pečivo');
+      expect(text('#customerName-error')).toBe('Vyplňte prosím jméno.');
+      expect(text('#phone-error')).toBe('Vyplňte prosím telefon.');
+      expect(text('#consent-error')).toBeDefined();
+      expect(document.activeElement).toBe(radio('pickupSlot', '6:30–9:00'));
+      expect(radio('pickupSlot', '6:30–9:00').getAttribute('aria-describedby')).toBe('slot-error');
+    });
+
+    it('focus po kliku jde na první chybu v pořadí: pečivo, pak pole', async () => {
+      await render();
+      radio('pickupSlot', '6:30–9:00').click();
+      await stable();
+
+      submitButton().click();
+      await stable();
+      expect(document.activeElement?.id).toBe('products-title');
+
+      await add('Rohlík');
+      submitButton().click();
+      await stable();
+      expect(document.activeElement?.id).toBe('customerName');
+      expect(text('#products-error')).toBeUndefined();
+    });
+
+    it('e-mail bez domény s tečkou (a@b) je chyba u pole', async () => {
+      await render();
+
+      await type('email', 'a@b');
+      expect(text('#email-error')).toContain('E-mail není správně');
+      await type('email', 'jana@example.cz');
+      expect(text('#email-error')).toBeUndefined();
+      await type('email', '');
+      expect(text('#email-error')).toBeUndefined();
     });
 
     it('honeypot je skrytý pro lidi i čtečky a mimo pořadí Tabu', async () => {
@@ -290,7 +357,7 @@ describe('CustomerHome (zákaznická objednávka)', () => {
     it('úspěch: pošle objednávku a ukáže velký kód, shrnutí, uzávěrku a kontakt', async () => {
       await render();
       await fillValidOrder();
-      expect(submitButton().disabled).toBe(false);
+      expect(ariaDisabled(submitButton())).toBe(false);
 
       submitButton().click();
       await stable();
@@ -309,6 +376,8 @@ describe('CustomerHome (zákaznická objednávka)', () => {
         },
       });
       expect(text('[data-testid="order-code"]')).toBe('K7P2');
+      expect(el.querySelector('[data-testid="order-code"]')?.getAttribute('aria-hidden')).toBe('true');
+      expect(text('[data-testid="order-code-spelled"]')).toBe('Kód rezervace: K 7 P 2');
       expect(text('[data-testid="order-total"]')).toBe('67 Kč');
       expect(el.textContent).toContain('Pondělí 14. 12., 6:30–9:00');
       expect(el.textContent).toContain('2× Rohlík');
@@ -328,7 +397,7 @@ describe('CustomerHome (zákaznická objednávka)', () => {
       await stable();
 
       expect(api.createPublicOrder).toHaveBeenCalledOnce();
-      expect(submitButton().disabled).toBe(true);
+      expect(ariaDisabled(submitButton())).toBe(true);
       expect(submitButton().textContent?.trim()).toBe('Odesílám…');
     });
 
@@ -373,6 +442,44 @@ describe('CustomerHome (zákaznická objednávka)', () => {
       await stable();
       expect(text('[data-testid="order-failure"]')).toContain('541 000 123');
       expect(text('[data-testid="order-failure"]')).not.toMatch(/http|error|status/i);
+    });
+
+    it('chybová hláška zmizí, když zákazník objednávku upraví', async () => {
+      api.createPublicOrder.mockReturnValue(
+        apiError(429, { statusCode: 429, code: 'TOO_MANY_REQUESTS', message: 'ThrottlerException' }),
+      );
+      await render();
+      await fillValidOrder();
+      submitButton().click();
+      await stable();
+      expect(el.querySelector('[data-testid="order-failure"]')).not.toBeNull();
+
+      await add('Rohlík');
+      expect(el.querySelector('[data-testid="order-failure"]')).toBeNull();
+
+      submitButton().click();
+      await stable();
+      expect(el.querySelector('[data-testid="order-failure"]')).not.toBeNull();
+      await type('customerName', 'Jana Nová');
+      expect(el.querySelector('[data-testid="order-failure"]')).toBeNull();
+    });
+
+    it('po chybě kapacity hláška zůstane, i když se katalog obnoví a počet ořízne', async () => {
+      api.createPublicOrder.mockReturnValue(
+        apiError(409, {
+          statusCode: 409,
+          code: 'CAPACITY_EXCEEDED',
+          message: 'Not enough',
+          details: { productId: 'rohlik', productName: 'Rohlík', remaining: 1, requested: 2 },
+        }),
+      );
+      await render();
+      await fillValidOrder();
+
+      submitButton().click();
+      await stable();
+
+      expect(text('[data-testid="order-failure"]')).toContain('Rohlík');
     });
   });
 });

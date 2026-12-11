@@ -32,6 +32,7 @@ import {
   previousDay,
 } from './order/format';
 import { describeOrderError, type OrderFailure } from './order/order-errors';
+import { emailValidator } from './order/email';
 import { czechPhoneValidator } from './order/phone';
 
 /** Nejvíc kusů jednoho výrobku v objednávce (shodné s API, `MAX_QUANTITY`). */
@@ -84,7 +85,7 @@ export class CustomerHome implements OnInit {
       validators: [Validators.required, Validators.maxLength(100), Validators.pattern(/\S/)],
     }),
     phone: new FormControl('', { nonNullable: true, validators: [Validators.required, czechPhoneValidator] }),
-    email: new FormControl('', { nonNullable: true, validators: [Validators.email, Validators.maxLength(254)] }),
+    email: new FormControl('', { nonNullable: true, validators: [emailValidator, Validators.maxLength(254)] }),
     consent: new FormControl(false, { nonNullable: true, validators: Validators.requiredTrue }),
     /** Honeypot: člověk pole nevidí ani neslyší, vyplní ho jen bot. */
     website: new FormControl('', { nonNullable: true }),
@@ -113,10 +114,13 @@ export class CustomerHome implements OnInit {
   readonly submitting = signal(false);
   readonly failure = signal<OrderFailure | null>(null);
   readonly created = signal<OrderCreatedDto | null>(null);
+  /** Zákazník zkusil odeslat neúplnou objednávku: ukázat chyby i u skupin (okno, pečivo). */
+  readonly attempted = signal(false);
 
   private readonly catalogRequests = new Subject<string>();
   private readonly codeHeading = viewChild<ElementRef<HTMLElement>>('codeHeading');
   private readonly failureBox = viewChild<ElementRef<HTMLElement>>('failureBox');
+  private readonly formRef = viewChild<ElementRef<HTMLFormElement>>('formRef');
 
   readonly items = computed(() =>
     this.products()
@@ -141,6 +145,10 @@ export class CustomerHome implements OnInit {
     if (c.consent.invalid) missing.push('souhlas');
     return missing;
   });
+  /** Chyby skupin se ukážou až po pokusu odeslat (u polí po opuštění pole). */
+  readonly slotError = computed(() => this.attempted() && !this.formValue().pickupSlot);
+  readonly productsError = computed(() => this.attempted() && this.totalPieces() === 0);
+
   readonly canSubmit = computed(
     () => this.formStatus() === 'VALID' && this.totalPieces() > 0 && this.catalogState() === 'ready',
   );
@@ -237,7 +245,20 @@ export class CustomerHome implements OnInit {
     return this.quantities()[product.id] ?? 0;
   }
 
+  /** Text u šedého „+“: proč víc kusů nejde. */
+  limitText(product: CatalogProductDto): string {
+    if (this.maxQuantity(product) === 0) return 'Vyprodáno.';
+    if (product.remaining !== null && product.remaining <= MAX_QUANTITY) return 'Víc už nezbývá.';
+    return `Najednou nejvýš ${MAX_QUANTITY} ks, víc po telefonu.`;
+  }
+
+  /** Zákazník změnil objednávku: stará chybová hláška už neplatí. */
+  clearFailure(): void {
+    if (this.failure()) this.failure.set(null);
+  }
+
   change(product: CatalogProductDto, delta: number): void {
+    this.clearFailure();
     const q = Math.min(Math.max(this.quantity(product) + delta, 0), this.maxQuantity(product));
     this.quantities.update((all) => {
       const next = { ...all };
@@ -260,7 +281,10 @@ export class CustomerHome implements OnInit {
   submit(): void {
     if (this.submitting()) return; // ochrana proti dvojkliku
     if (!this.canSubmit()) {
+      if (this.catalogState() !== 'ready') return; // nabídka se teprve načítá
       this.form.markAllAsTouched();
+      this.attempted.set(true);
+      afterNextRender(() => this.focusFirstProblem(), { injector: this.injector });
       return;
     }
     const v = this.form.getRawValue();
@@ -300,6 +324,22 @@ export class CustomerHome implements OnInit {
       });
   }
 
+  /**
+   * Focus na první chybu v pořadí formuláře: nevybraná skupina (den, okno), pečivo, pak pole.
+   * Tlačítko je jen `aria-disabled`, takže čtečka nápovědu slyší a klik dovede k chybě.
+   */
+  private focusFirstProblem(): void {
+    const form = this.formRef()?.nativeElement;
+    if (!form) return;
+    const c = this.form.controls;
+    const target =
+      (c.pickupDate.invalid && form.querySelector<HTMLElement>('input[name="pickupDate"]')) ||
+      (c.pickupSlot.invalid && form.querySelector<HTMLElement>('input[name="pickupSlot"]')) ||
+      (this.totalPieces() === 0 && form.querySelector<HTMLElement>('#products-title')) ||
+      form.querySelector<HTMLElement>('[aria-invalid="true"]');
+    target?.focus();
+  }
+
   private handleFailure(failure: OrderFailure): void {
     this.failure.set(failure);
     if (failure.field === 'phone') {
@@ -314,6 +354,7 @@ export class CustomerHome implements OnInit {
   /** Nová objednávka: kontakt zůstane vyplněný (stejné zařízení, nejspíš stejný člověk). */
   startOver(): void {
     this.created.set(null);
+    this.attempted.set(false);
     this.failure.set(null);
     this.quantities.set({});
     this.form.controls.pickupSlot.reset('');
