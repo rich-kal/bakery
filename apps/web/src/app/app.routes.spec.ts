@@ -4,16 +4,27 @@ import { TestBed } from '@angular/core/testing';
 import { Title } from '@angular/platform-browser';
 import { provideRouter } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
+import { AuthService, type UserDto } from '@pekarna/api-client';
+import { of, throwError } from 'rxjs';
 import { routes } from './app.routes';
 import { NotFound } from './not-found/not-found';
 
+const staff: UserDto = { id: 'u2', name: 'Prodavačka', email: 'prodej@pekarna.berich.cz', role: 'STAFF' };
+
 describe('routing', () => {
   let harness: RouterTestingHarness;
+  let getMe: ReturnType<typeof vi.fn>;
 
   beforeEach(async () => {
     // Stav API v patičce volá HttpClient; v testech routingu bez skutečných požadavků.
+    getMe = vi.fn(() => of(staff));
     TestBed.configureTestingModule({
-      providers: [provideRouter(routes), provideHttpClient(), provideHttpClientTesting()],
+      providers: [
+        provideRouter(routes),
+        provideHttpClient(),
+        provideHttpClientTesting(),
+        { provide: AuthService, useValue: { getMe } },
+      ],
     });
     harness = await RouterTestingHarness.create();
   });
@@ -36,6 +47,15 @@ describe('routing', () => {
     expect(harness.fixture.nativeElement.querySelector('app-admin-home')).not.toBeNull();
     expect(harness.fixture.nativeElement.querySelector('app-customer-home')).toBeNull();
     expect(heading()).toBe('Interní část');
+  });
+
+  it('/admin bez přihlášení přesměruje na přihlášení', async () => {
+    getMe.mockImplementation(() => throwError(() => new Error('401')));
+
+    await harness.navigateByUrl('/admin');
+
+    expect(heading()).toBe('Přihlášení');
+    expect(TestBed.inject(Title).getTitle()).toBe('Přihlášení – Pekárna');
   });
 
   it('neznámá adresa vykreslí českou stránku 404 s odkazem na úvod', async () => {
