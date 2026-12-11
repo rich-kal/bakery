@@ -8,6 +8,9 @@ export default defineConfig({
     include: ['src/**/*.spec.ts', 'test/**/*.spec.ts'],
     environment: 'node',
     env: { TZ: 'Europe/Prague' },
+    // Integrační testy sdílejí jednu databázi (singleton Settings, výrobky, objednávky):
+    // soubory běží po sobě, aby si navzájem neměnily data uprostřed testu.
+    fileParallelism: false,
     coverage: {
       provider: 'v8',
       include: ['src/**/*.ts'],

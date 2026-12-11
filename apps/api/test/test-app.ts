@@ -5,6 +5,7 @@ import { Test } from '@nestjs/testing';
 import { Logger } from 'nestjs-pino';
 import { AppModule } from '../src/app.module.js';
 import { configureApp } from '../src/app.setup.js';
+import { Clock } from '../src/common/clock.js';
 import { PrismaService } from '../src/prisma/prisma.service.js';
 
 export const ALLOWED_ORIGIN = 'https://pekarna.berich.cz';
@@ -18,9 +19,10 @@ export interface TestApp {
 /**
  * Sestaví aplikaci stejně jako main.ts (configureApp), jen s logem do paměti.
  * `prisma` nahradí PrismaService (např. simulace výpadku DB); bez něj se použije skutečná.
+ * `clock` nahradí systémový čas (např. `FixedClock`), aby šlo testovat uzávěrku a „zítra“.
  */
 export async function createTestApp(
-  options: { prisma?: Partial<PrismaService>; controllers?: Type[] } = {},
+  options: { prisma?: Partial<PrismaService>; clock?: Clock; controllers?: Type[] } = {},
 ): Promise<TestApp> {
   const logs: Record<string, unknown>[] = [];
   const logDestination = new Writable({
@@ -35,6 +37,7 @@ export async function createTestApp(
     controllers: options.controllers ?? [],
   });
   if (options.prisma) builder = builder.overrideProvider(PrismaService).useValue(options.prisma);
+  if (options.clock) builder = builder.overrideProvider(Clock).useValue(options.clock);
   const moduleRef = await builder.compile();
 
   const app = moduleRef.createNestApplication({ bufferLogs: true });
