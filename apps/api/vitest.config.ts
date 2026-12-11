@@ -7,7 +7,8 @@ export default defineConfig({
   test: {
     include: ['src/**/*.spec.ts', 'test/**/*.spec.ts'],
     environment: 'node',
-    env: { TZ: 'Europe/Prague' },
+    // JWT_SECRET jen pro testy (min. 32 znaků), skutečný je v `.env` na serveru.
+    env: { TZ: 'Europe/Prague', JWT_SECRET: 'testovaci-jwt-tajemstvi-jen-pro-vitest-0123456789' },
     // Integrační testy sdílejí jednu databázi (singleton Settings, výrobky, objednávky):
     // soubory běží po sobě, aby si navzájem neměnily data uprostřed testu.
     fileParallelism: false,
