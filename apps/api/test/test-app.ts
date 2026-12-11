@@ -21,12 +21,14 @@ export interface TestApp {
  * `prisma` nahradí PrismaService (např. simulace výpadku DB); bez něj se použije skutečná.
  * `clock` nahradí systémový čas (např. `FixedClock`), aby šlo testovat uzávěrku a „zítra“.
  * `override` může nahradit další providery (např. nastavení pekárny).
+ * `corsOrigins` nahradí výchozí `[ALLOWED_ORIGIN]` (např. prázdný seznam jako v produkci bez CORS).
  */
 export async function createTestApp(
   options: {
     prisma?: Partial<PrismaService>;
     clock?: Clock;
     controllers?: Type[];
+    corsOrigins?: string[];
     override?: (builder: TestingModuleBuilder) => TestingModuleBuilder;
   } = {},
 ): Promise<TestApp> {
@@ -49,7 +51,7 @@ export async function createTestApp(
 
   const app = moduleRef.createNestApplication({ ...APP_OPTIONS, bufferLogs: true });
   app.useLogger(app.get(Logger));
-  configureApp(app, { corsOrigins: [ALLOWED_ORIGIN] });
+  configureApp(app, { corsOrigins: options.corsOrigins ?? [ALLOWED_ORIGIN] });
   await app.init();
   return { app, logs };
 }
