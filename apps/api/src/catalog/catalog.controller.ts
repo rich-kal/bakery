@@ -7,6 +7,7 @@ import {
   ApiServiceUnavailableResponse,
   ApiTags,
 } from '@nestjs/swagger';
+import { Public } from '../auth/decorators.js';
 import { OrderErrorDto } from '../orders/dto/order-created.dto.js';
 import { OrderErrorFilter } from '../orders/order-error.filter.js';
 import { AvailabilityDto, AvailabilityQueryDto, CatalogDto, CatalogQueryDto } from './catalog.dto.js';
@@ -14,6 +15,7 @@ import { CatalogService } from './catalog.service.js';
 
 /** Veřejná (nepřihlášená) část: co a kdy si zákazník může objednat. Chyby jako `OrderErrorDto`. */
 @ApiTags('public')
+@Public()
 @Controller('public')
 @UseFilters(OrderErrorFilter)
 export class CatalogController {

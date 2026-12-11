@@ -1,6 +1,7 @@
 import { type ArgumentsHost, Catch, type ExceptionFilter, HttpException, HttpStatus } from '@nestjs/common';
 import type { Response } from 'express';
 import { InjectPinoLogger, PinoLogger } from 'nestjs-pino';
+import { AuthError, type AuthErrorBody } from '../auth/auth-error.js';
 import { isDomainError } from '../domain/index.js';
 import { Prisma } from '../generated/prisma/client.js';
 import { ORDER_ERROR_STATUS, OrderError, type OrderErrorCode } from './order-error.js';
@@ -36,11 +37,16 @@ const body = (code: OrderErrorCode, message: string, details?: Readonly<Record<s
  * Převede jakoukoli chybu veřejného endpointu (objednávky, katalog, informace o pekárně) na
  * `{ statusCode, code, message, details }`, aby web mohl spoléhat na jeden tvar a kód
  * (i u validace DTO a rate limitu). Obecné hlášky jsou proto neutrální, ne „objednávka …“.
+ * Chyby přihlášení (`AuthError`: `UNAUTHENTICATED`, `FORBIDDEN`) propustí beze změny.
  *
  * Neočekávané chyby loguje jen jménem a kódem, **bez zprávy**: chyba z DB (např. porušené
  * omezení) může ve zprávě nést celý řádek včetně jména a telefonu zákazníka.
  */
-export function toOrderErrorBody(exception: unknown): { body: OrderErrorBody; unexpected: boolean } {
+export function toOrderErrorBody(exception: unknown): { body: OrderErrorBody | AuthErrorBody; unexpected: boolean } {
+  // Nepřihlášený / bez role (AuthGuard na neveřejném controlleru s tímto filtrem): beze změny 401/403.
+  if (exception instanceof AuthError) {
+    return { body: exception.getResponse() as AuthErrorBody, unexpected: false };
+  }
   if (exception instanceof OrderError) {
     return { body: body(exception.code, exception.message, exception.details), unexpected: false };
   }

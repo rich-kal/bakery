@@ -1,6 +1,7 @@
 import { Controller, Get, Res, UseFilters } from '@nestjs/common';
 import { ApiOkResponse, ApiOperation, ApiServiceUnavailableResponse, ApiTags } from '@nestjs/swagger';
 import type { Response } from 'express';
+import { Public } from '../auth/decorators.js';
 import { OrderErrorDto } from '../orders/dto/order-created.dto.js';
 import { OrderErrorFilter } from '../orders/order-error.filter.js';
 import { BakeryInfoDto } from './bakery.dto.js';
@@ -10,6 +11,7 @@ import { BakeryService } from './bakery.service.js';
 export const BAKERY_INFO_CACHE_CONTROL = 'public, max-age=60';
 
 @ApiTags('public')
+@Public()
 @Controller('public/bakery')
 @UseFilters(OrderErrorFilter)
 export class BakeryController {

@@ -48,6 +48,120 @@
         ]
       }
     },
+    "/api/auth/login": {
+      "post": {
+        "operationId": "login",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LoginDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Chybí e-mail nebo heslo (VALIDATION_ERROR).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthErrorDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Špatný e-mail nebo heslo (INVALID_CREDENTIALS).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthErrorDto"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Víc než 5 pokusů za minutu z jedné IP (TOO_MANY_REQUESTS).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Přihlášení personálu e-mailem a heslem. Nastaví httpOnly cookie s JWT (12 h).",
+        "tags": [
+          "auth"
+        ]
+      }
+    },
+    "/api/auth/logout": {
+      "post": {
+        "operationId": "logout",
+        "parameters": [],
+        "responses": {
+          "204": {
+            "description": ""
+          }
+        },
+        "summary": "Odhlášení: smaže přihlašovací cookie (funguje i s prošlou).",
+        "tags": [
+          "auth"
+        ]
+      }
+    },
+    "/api/me": {
+      "get": {
+        "operationId": "getMe",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Nepřihlášený (UNAUTHENTICATED).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "pekarna_session": []
+          }
+        ],
+        "summary": "Přihlášený uživatel (podle cookie).",
+        "tags": [
+          "auth"
+        ]
+      }
+    },
     "/api/public/availability": {
       "get": {
         "operationId": "getAvailability",
@@ -301,6 +415,13 @@
   "tags": [],
   "servers": [],
   "components": {
+    "securitySchemes": {
+      "pekarna_session": {
+        "type": "apiKey",
+        "in": "cookie",
+        "name": "pekarna_session"
+      }
+    },
     "schemas": {
       "HealthStatus": {
         "type": "string",
@@ -322,6 +443,107 @@
         },
         "required": [
           "status"
+        ]
+      },
+      "LoginDto": {
+        "type": "object",
+        "properties": {
+          "email": {
+            "type": "string",
+            "example": "prodej@pekarna.berich.cz",
+            "maxLength": 254
+          },
+          "password": {
+            "type": "string",
+            "format": "password",
+            "maxLength": 200
+          }
+        },
+        "required": [
+          "email",
+          "password"
+        ]
+      },
+      "Role": {
+        "type": "string",
+        "enum": [
+          "OWNER",
+          "STAFF"
+        ]
+      },
+      "UserDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string",
+            "example": "Prodavačka"
+          },
+          "email": {
+            "type": "string",
+            "example": "prodej@pekarna.berich.cz"
+          },
+          "role": {
+            "example": "STAFF",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/Role"
+              }
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "email",
+          "role"
+        ]
+      },
+      "AuthErrorCode": {
+        "type": "string",
+        "enum": [
+          "INVALID_CREDENTIALS",
+          "UNAUTHENTICATED",
+          "FORBIDDEN",
+          "VALIDATION_ERROR",
+          "TOO_MANY_REQUESTS",
+          "TEMPORARILY_UNAVAILABLE",
+          "INTERNAL_ERROR"
+        ],
+        "description": "401: INVALID_CREDENTIALS (login: špatný e-mail nebo heslo, nerozlišuje se), UNAUTHENTICATED (chybí nebo neplatí přihlašovací cookie; vrací každý neveřejný endpoint). 403: FORBIDDEN (chybí role). 400: VALIDATION_ERROR (details.messages). 429: TOO_MANY_REQUESTS. 503: TEMPORARILY_UNAVAILABLE. 500: INTERNAL_ERROR."
+      },
+      "AuthErrorDto": {
+        "type": "object",
+        "properties": {
+          "statusCode": {
+            "type": "number",
+            "example": 401
+          },
+          "code": {
+            "example": "INVALID_CREDENTIALS",
+            "description": "401: INVALID_CREDENTIALS (login: špatný e-mail nebo heslo, nerozlišuje se), UNAUTHENTICATED (chybí nebo neplatí přihlašovací cookie; vrací každý neveřejný endpoint). 403: FORBIDDEN (chybí role). 400: VALIDATION_ERROR (details.messages). 429: TOO_MANY_REQUESTS. 503: TEMPORARILY_UNAVAILABLE. 500: INTERNAL_ERROR.",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/AuthErrorCode"
+              }
+            ]
+          },
+          "message": {
+            "type": "string",
+            "example": "Nesprávný e-mail nebo heslo."
+          },
+          "details": {
+            "type": "object",
+            "additionalProperties": true,
+            "description": "Např. { messages } u validace."
+          }
+        },
+        "required": [
+          "statusCode",
+          "code",
+          "message"
         ]
       },
       "DayAvailabilityDto": {

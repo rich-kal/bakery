@@ -12,7 +12,7 @@ Zákazník si rezervuje pečivo na zítřek z mobilu, prodavačka rychle zapíš
 ### Spuštění
 
 ```bash
-cp .env.example .env      # lokální proměnné prostředí
+cp .env.example .env      # lokální proměnné prostředí; doplň JWT_SECRET (openssl rand -hex 32)
 npm ci                    # závislosti celého monorepa
 docker compose up -d      # PostgreSQL 17 na localhost:5432
 npm run dev               # API i web paralelně (concurrently)
@@ -65,8 +65,9 @@ npm run db:migrate:dev -w @pekarna/api # nová migrace po změně prisma/schema.
 | `GET /api/docs`      | Swagger UI                                                          |
 | `GET /api/docs-json` | OpenAPI dokument (zdroj pro generovaného klienta `libs/api-client`) |
 
-- **Validace**: globální `ValidationPipe` (`whitelist`, `forbidNonWhitelisted`, `transform`); neznámé pole v těle požadavku vrátí 400.
+- **Validace**: globální `ValidationPipe` (`whitelist`, `forbidNonWhitelisted`, `transform`); neznámé pole v těle požadavku vrátí 400. Těla jen JSON: parser `urlencoded` je vypnutý a zápis (POST/PUT/PATCH/DELETE) s jiným `Content-Type` vrátí 415 `UNSUPPORTED_MEDIA_TYPE` (ochrana proti odeslání formuláře z cizí stránky).
 - **Bezpečnost**: `helmet`; CORS jen pro originy z `CORS_ORIGINS` (čárkami oddělený seznam).
+- **Přihlášení personálu**: `POST /api/auth/login` (e-mail + heslo, argon2) nastaví httpOnly cookie `pekarna_session` s JWT (12 h, `SameSite=Strict`, `Path=/api`, `Secure` vždy, vypnutý jen výslovně `COOKIE_SECURE=false` nebo při `NODE_ENV=development|test`); `POST /api/auth/logout` ji smaže, `GET /api/me` vrátí přihlášeného. Všechny endpointy vyžadují přihlášení (globální `AuthGuard`), kromě označených `@Public()` (`/api/public/**`, health, readiness, login, logout); role omezuje `@Roles('OWNER')`. Chyby `{ statusCode, code, message }` s kódy `INVALID_CREDENTIALS`, `UNAUTHENTICATED`, `FORBIDDEN`. `JWT_SECRET` je povinný (min. 32 znaků), jinak API nenastartuje. Login má limit 5 pokusů za minutu z IP.
 - **Logování**: pino (`nestjs-pino`), JSON při `NODE_ENV=production`, jinak čitelný výstup. Korelační ID se přebírá z hlavičky `x-request-id` (jinak se vygeneruje UUID), vrací se v odpovědi a je v `req.id` každého logu požadavku. Hlavičky `authorization` a `cookie` se v logu skrývají.
 - **Datový model** (`prisma/schema.prisma`, CLAUDE.md sekce 6): peníze v haléřích (`Int`, pomocné funkce `src/common/money.ts`), telefon normalizovaný `+420XXXXXXXXX` (`src/common/phone.ts`), den vyzvednutí jako `DATE`. `CHECK` omezení (kusy > 0, ceny >= 0, limity, rezerva 0–1, dny 1–7, jediný řádek `Settings`) jsou ručně v SQL migraci, protože je Prisma ve schématu neumí; `prisma migrate diff` je ignoruje. Při další migraci je ověř testem `test/schema.spec.ts`.
 - **Prisma Client** se generuje do `apps/api/src/generated` (necommituje se) automaticky v `lint`, `test`, `build` i `dev`.

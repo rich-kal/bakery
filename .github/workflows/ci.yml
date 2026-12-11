@@ -17,6 +17,8 @@ jobs:
     env:
       DATABASE_URL: postgresql://ci:ci@localhost:5432/ci?schema=public
       TZ: Europe/Prague
+      # Jen pro testy v CI (min. 32 znaků), není to tajemství.
+      JWT_SECRET: ci-testovaci-jwt-tajemstvi-neni-tajne-0123456789
 
     services:
       postgres:
