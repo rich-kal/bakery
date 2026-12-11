@@ -14,6 +14,11 @@ export const adminRoutes: Routes = [
     children: [
       { path: '', pathMatch: 'full', title: 'Interní část – Pekárna', component: AdminHome },
       {
+        path: 'vydej',
+        title: 'Výdej – Pekárna',
+        loadComponent: () => import('./pickup/pickup-page').then((m) => m.PickupPage),
+      },
+      {
         path: 'vyroba',
         title: 'Plán výroby – Pekárna',
         loadComponent: () => import('./production/production-page').then((m) => m.ProductionPage),

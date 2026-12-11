@@ -16,6 +16,13 @@ import { LOGIN_PATH, Session } from './auth/session';
           </a>
           <nav aria-label="Interní část" class="flex flex-wrap items-center gap-x-4">
             <a
+              routerLink="/admin/vydej"
+              routerLinkActive="font-bold"
+              ariaCurrentWhenActive="page"
+              class="inline-flex min-h-touch items-center"
+              >Výdej</a
+            >
+            <a
               routerLink="/admin/vyroba"
               routerLinkActive="font-bold"
               ariaCurrentWhenActive="page"
