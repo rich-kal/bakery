@@ -152,5 +152,22 @@ describe('nastavení aplikace', () => {
       expect(serialized).not.toContain('tajna-session');
       expect((line?.['req'] as { headers: Record<string, string> }).headers['authorization']).toBe('[skryto]');
     });
+
+    it('skryje referer (URL stránky s hledáním nebo tokenem storna) i hledaný text v URL', async () => {
+      await request(app.getHttpServer())
+        .get('/api/health?q=Nov%C3%A1kov%C3%A1')
+        .set('x-request-id', 'test-referer')
+        .set('Referer', 'https://pekarna.berich.cz/admin/vydej?q=777123456#Nov%C3%A1kov%C3%A1')
+        .expect(200);
+
+      const line = requestLog('test-referer');
+      expect(line).toBeDefined();
+      const serialized = JSON.stringify(line);
+      expect(serialized).not.toContain('777123456');
+      expect(serialized).not.toContain('Nov');
+      const req = line?.['req'] as { url: string; headers: Record<string, string> };
+      expect(req.headers['referer']).toBe('[skryto]');
+      expect(req.url).toBe('/api/health?q=[skryto]');
+    });
   });
 });
