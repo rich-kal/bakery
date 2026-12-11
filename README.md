@@ -31,6 +31,7 @@ Databázi zastavíš `docker compose down` (data zůstanou ve volume `pekarna_pe
 | `npm test`                  | unit testy všech balíčků                                      |
 | `npm run build`             | build všech balíčků                                           |
 | `npm run db:migrate:deploy` | aplikuje databázové migrace                                   |
+| `npm run db:seed`           | smaže a znovu vytvoří demo data (viz [Demo data](#demo-data)) |
 | `npm run api:spec`          | zapíše OpenAPI dokument do `libs/api-client/openapi.json`     |
 | `npm run api:client`        | vygeneruje Angular klienta do `libs/api-client/src/generated` |
 | `npm run format`            | přeformátuje repo Prettierem                                  |
@@ -69,7 +70,25 @@ npm run db:migrate:dev -w @pekarna/api # nová migrace po změně prisma/schema.
 - **Logování**: pino (`nestjs-pino`), JSON při `NODE_ENV=production`, jinak čitelný výstup. Korelační ID se přebírá z hlavičky `x-request-id` (jinak se vygeneruje UUID), vrací se v odpovědi a je v `req.id` každého logu požadavku. Hlavičky `authorization` a `cookie` se v logu skrývají.
 - **Datový model** (`prisma/schema.prisma`, CLAUDE.md sekce 6): peníze v haléřích (`Int`, pomocné funkce `src/common/money.ts`), telefon normalizovaný `+420XXXXXXXXX` (`src/common/phone.ts`), den vyzvednutí jako `DATE`. `CHECK` omezení (kusy > 0, ceny >= 0, limity, rezerva 0–1, dny 1–7, jediný řádek `Settings`) jsou ručně v SQL migraci, protože je Prisma ve schématu neumí; `prisma migrate diff` je ignoruje. Při další migraci je ověř testem `test/schema.spec.ts`.
 - **Prisma Client** se generuje do `apps/api/src/generated` (necommituje se) automaticky v `lint`, `test`, `build` i `dev`.
-- **Testy** (Vitest + Supertest): test `/api/ready` a test schématu (`CHECK`, unikátní klíče) proti skutečné DB běží jen s nastaveným `DATABASE_URL` (v CI vždy).
+- **Testy** (Vitest + Supertest): test `/api/ready`, test schématu (`CHECK`, unikátní klíče) a test seedu proti skutečné DB běží jen s nastaveným `DATABASE_URL` (v CI vždy). Test seedu běží v transakci, kterou na konci vrátí zpět, takže lokální data nesmaže.
+
+### Demo data
+
+```bash
+npm run db:migrate:deploy
+npm run db:seed                                   # data relativně k dnešku
+npm run db:seed -- --now=2026-12-11T09:00:00+01:00   # jiné „dnes“ (ruční ověřování)
+```
+
+Seed ([`apps/api/src/seed`](apps/api/src/seed)) **smaže** objednávky, sortiment, zavřené dny a nastavení a vytvoří je znovu (idempotentní, vše v jedné transakci):
+
+- sortiment z `CLAUDE.md` sekce 8 (chleby, rohlík, kaiserka, houska, vánočka jen pá/so, koláče, buchta) s cenami v haléřích, některé s denním limitem a rezervou v kusech nebo %;
+- nastavení: uzávěrka 14:00, výdejní okna 06:30–09:00, 09:00–12:00, 14:00–17:00, otevřeno po–so, zavírací doba 17:00; zavřené dny = státní svátky ČR (včetně Velikonoc) na rok dopředu;
+- 4 týdny historie objednávek (víc v pátek a sobotu, ~7 % nevyzvednutých, pár zrušených, zdroje web / telefon / pult, stálí zákazníci se stejným telefonem) a nové objednávky na dnešek a dva nejbližší otevřené dny;
+- data dodržují doménová pravidla (dny pečení, otevírací a zavřené dny, denní limity, unikátní kódy v rámci dne, normalizované telefony) a jsou **deterministická**: pevný seed náhody, stejné „dnes“ dá stejná data. Jen `cancelToken` je pokaždé kryptograficky náhodný;
+- demo účty `majitel@pekarna.berich.cz` (OWNER) a `prodej@pekarna.berich.cz` (STAFF) s heslem z `.env` (`SEED_OWNER_PASSWORD`, `SEED_STAFF_PASSWORD`, hash argon2). Bez hesla seed skončí chybou, výchozí heslo neexistuje. Ostatní účty seed nemaže.
+
+Při `NODE_ENV=production` seed bez `--force` odmítne běžet (a nepřijme heslo `change-me` z `.env.example`). Na serveru po buildu: `node apps/api/dist/seed/main.js --force`. Totéž jde spustit i přes `npx prisma db seed` (v `apps/api`).
 
 ### Typovaný klient API (`libs/api-client`)
 
