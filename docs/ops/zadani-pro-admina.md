@@ -36,7 +36,7 @@ Co od tebe potřebujeme, je jednorázová příprava: DNS, vhost, databáze, zá
 | 1 | DNS záznam v Cloudflare (proxy), TLS | admin |
 | 2 | Apache vhost: doc root, SPA fallback, proxy `/api`, `mod_remoteip`, hlavičky, cache | admin |
 | 3 | PostgreSQL 17: databáze `pekarna`, role bez superuživatele, jen lokálně | admin |
-| 4 | Node ≥ 22.22.3, pm2 po restartu serveru | admin ověří, vlastník doladí |
+| 4 | Node ≥ 22.22.3 (zatím jen nahlásit verzi), pm2 po restartu serveru | admin nahlásí, varianta po domluvě |
 | 5 | Noční `pg_dump` cronem, retence, test obnovy | admin |
 | 6 | Postup při selhání migrace | vlastník (pro informaci) |
 | 7 | Ověření | admin + vlastník |
@@ -81,13 +81,15 @@ Název souboru, cesty k certifikátům a umístění doc rootu podle tvých zvyk
 
     # %a = IP klienta po mod_remoteip (ne adresa edge serveru Cloudflare)
     LogFormat "%a %l %u %t \"%r\" %>s %b \"%{Referer}i\" \"%{User-Agent}i\" %D" pekarna
-    CustomLog ${APACHE_LOG_DIR}/pekarna-access.log pekarna
-    ErrorLog  ${APACHE_LOG_DIR}/pekarna-error.log
+    CustomLog <LOG_DIR>/pekarna-access.log pekarna
+    ErrorLog  <LOG_DIR>/pekarna-error.log
 
     # --- API (NestJS pod pm2) ---
     ProxyRequests Off
     ProxyPreserveHost On
     RequestHeader set X-Forwarded-Proto "https"
+    # /api bez lomítka by jinak spadl do SPA fallbacku a vrátil index.html
+    RedirectMatch 301 ^/api$ /api/
     ProxyPass        /api/ http://127.0.0.1:3200/api/ retry=0 timeout=30
     ProxyPassReverse /api/ http://127.0.0.1:3200/api/
 
@@ -119,17 +121,19 @@ Název souboru, cesty k certifikátům a umístění doc rootu podle tvých zvyk
         Header always set Referrer-Policy "strict-origin-when-cross-origin"
         Header always set Permissions-Policy "camera=(), microphone=(), geolocation=(), payment=()"
 
-        # Cache (2.5)
+        # Cache (2.5). Záměrně `Header set` BEZ `always`: hlavička jde jen na úspěšné (2xx)
+        # odpovědi, ne na 404 chybějícího chunku během deploye (viz 2.5).
         <FilesMatch "-[A-Za-z0-9_-]{8}\.(js|css)$">
-            Header always set Cache-Control "public, max-age=31536000, immutable"
+            Header set Cache-Control "public, max-age=31536000, immutable"
         </FilesMatch>
         <Files "index.html">
-            Header always set Cache-Control "no-cache"
+            Header set Cache-Control "no-cache"
         </Files>
     </Directory>
 
-    # Soubory z buildu, které na veřejnost nepatří (pro jistotu, build je nemá)
-    <LocationMatch "/\.">
+    # Tečkové soubory a adresáře (.git, .env …) na veřejnost nepatří (pro jistotu, build je nemá).
+    # Výjimka: /.well-known/ (ACME výzvy Let's Encrypt, security.txt), jinak by neprošla obnova certifikátu.
+    <LocationMatch "^/(?!\.well-known/)(.*/)?\.">
         Require all denied
     </LocationMatch>
 </VirtualHost>
@@ -170,13 +174,14 @@ Rozhodnutí (z issue #13):
   - `style-src 'unsafe-inline'`: Angular vkládá styly komponent jako `<style>` za běhu. Bez toho by aplikace byla nenastylovaná. Riziko je malé (styly nespouští kód).
   - `img-src data:`: drobné ikony vložené přímo v CSS.
 - **Předpoklad na naší straně:** produkční `index.html` dnes obsahuje jeden malý inline skript (Angular jím dočítá hlavní CSS). S `script-src 'self'` by se zablokoval a web by vypadal rozbitě. Opravíme to v aplikaci před prvním nasazením (issue #42), na vhostu se kvůli tomu nic měnit nemusí. Kdyby se to nestihlo, dočasně lze do `script-src` přidat hash skriptu, ten ti pak pošleme.
-- HSTS bez `includeSubDomains` a bez `preload` schválně: týká se jen této subdomény a nesahá na ostatní služby pod `berich.cz`. Pokud HSTS už nastavuje Cloudflare, řádek klidně vynech.
+- HSTS bez `includeSubDomains` a bez `preload`: hlavička poslaná z `pekarna.berich.cz` platí pro tento host (s `includeSubDomains` i pro jeho případné subdomény `*.pekarna.berich.cz`, ne pro ostatní služby pod `berich.cz`). Subdomény pekárna nemá, takže `includeSubDomains` nic nepřináší, a `preload` je závazek na dlouho dopředu, o který tu nejde. Pokud HSTS pro tento host už nastavuje Cloudflare, řádek klidně vynech, ať není dvakrát.
 
 ### 2.5 Cache
 
 - Soubory s hashem v názvu (`main-<hash>.js`, `chunk-<hash>.js`, `styles-<hash>.css`) se při změně přejmenují → **cache na rok, `immutable`**.
 - `index.html` → **`no-cache`** (prohlížeč i Cloudflare si vždy ověří aktuální verzi), jinak by po deployi zákazníci dostávali starou aplikaci odkazující na smazané chunky.
 - Ostatní (`favicon.svg`) bez zvláštního nastavení, výchozí chování stačí.
+- **Cache hlavičky jen na úspěšné odpovědi** (`Header set` bez `always`). Proč: `<FilesMatch>` se vyhodnocuje podle jména v URL, i když soubor neexistuje. Během deploye (chvíli před nakopírováním nových souborů, nebo když prohlížeč se starou verzí žádá smazaný chunk) vrací server 404. S `always` by ta 404 dostala `max-age=31536000, immutable` a prohlížeč i Cloudflare by si chybu zapamatovaly na rok, i když soubor o vteřinu později existuje. Bez `always` se 404 necachuje a další požadavek už soubor dostane.
 - Komprese: stačí ta od Cloudflare. Pokud máš `mod_deflate` zapnutý globálně, nevadí.
 
 ---
@@ -210,7 +215,12 @@ GRANT CONNECT ON DATABASE pekarna TO pekarna;
 
 ## 4. Node a pm2
 
-- **Node ≥ 22.22.3 a < 23.** Repozitář má `engine-strict`, na starším Node selže už `npm ci` (Angular 22 to vyžaduje). Prosím ověř `node -v` u uživatele, pod kterým běží deploy; když je starší, aktualizuj stejným způsobem, jakým je Node na serveru nainstalovaný (Journal by měl s 22.22.x fungovat taky, ale potvrď prosím, že mu aktualizace nevadí).
+- **Node ≥ 22.22.3 a < 23.** Repozitář má `engine-strict`, na jiné verzi selže už `npm ci` (Angular 22 vyžaduje 22.22.3+). **Teď prosím nic neměň, jen nahlas** výstup `node -v` a `which node` u uživatele, pod kterým běží deploy a pm2, a jak je Node nainstalovaný (otázka 5). O variantě rozhodneme až podle odpovědi, protože Node sdílí Journal a berich-td-server:
+  - **Verze 22.22.3 až 22.x:** nic se nedělá.
+  - **Starší 22.x, varianta A – globální aktualizace v rámci řady 22.x** stejným způsobem, jakým je Node nainstalovaný. Jen po souhlasu vlastníka sousedních aplikací (Journal, berich-td-server), protože se restartují s novým Node. V rámci jedné hlavní verze je to běžná bezpečnostní aktualizace.
+  - **Varianta B – samostatný Node jen pro pekárnu**, globální Node se nemění: Node 22.22.x rozbalený do vlastního adresáře (`<NODE_DIR>`, např. oficiální tarball, ne systémový balíček). Proces pekárny ho dostane přes `interpreter: '<NODE_DIR>/bin/node'` v `ecosystem.config.cjs` a deploy skript si `<NODE_DIR>/bin` dá na začátek `PATH` (kvůli `npm ci`, buildu a Prisma CLI). pm2 samotné běží dál na globálním Node, procesy Journalu se nedotknou.
+  - **Novější než 22 (23+):** `engines` povoluje jen `<23`, takže `npm ci` selže. Globální Node kvůli tomu nesnižovat; pro pekárnu se použije varianta B s 22.22.x.
+- **Rollback Node:** varianta A – vrátit předchozí verzi stejným správcem balíčků a `pm2 restart all --update-env`, B – smazat `<NODE_DIR>` (globálně se nic neměnilo; pekárna pak neběží, dokud se nenastaví A).
 - **pm2**: sdílené s Journalem, stejný uživatel. Nový proces `pekarna-api` (jeden, `instances: 1`) si přidá vlastník deployem, od tebe nic.
 - **Start po restartu serveru**: `pm2 startup` už pro Journal nejspíš nastavené je. Prosím jen ověř, že systemd jednotka pm2 existuje a je povolená. Proces se do ní dostane přes `pm2 save` v deploy skriptu.
 - **Rotace logů**: API loguje JSON na stdout, pm2 ho ukládá do `~/.pm2/logs`. Pokud pro Journal už rotace běží (`pm2-logrotate` nebo logrotate), platí i pro pekárnu. Pokud ne, viz otázky na konci.
@@ -233,18 +243,27 @@ Retence 30 dní je zároveň **horní hranice kvůli osobním údajům** (jméno
 
 Umístění: na zálohovací disk vedle záloh Journalu, cestu zvol ty (`<BACKUP_DIR>`). Prosím jen ne do doc rootu ani do adresáře s kódem.
 
+Zálohy obsahují osobní údaje zákazníků, proto:
+
+- `<BACKUP_DIR>` vlastní `postgres`, práva `0700` (`install -d -o postgres -g postgres -m 0700 <BACKUP_DIR>`);
+- skript nastaví `umask 077`, takže dumpy vzniknou jako `0600`;
+- pokud se zálohy kopírují mimo server (offsite), prosím šifrovaně (např. `gpg`/`age` nebo šifrované úložiště), stejně jako u Journalu.
+
 ### Příkaz (cron jako `postgres`, bez hesla přes socket)
 
 ```bash
 #!/usr/bin/env bash
 # /usr/local/bin/pekarna-backup.sh (název a umístění dle tebe)
 set -euo pipefail
+umask 077
 DIR=<BACKUP_DIR>
 FILE="$DIR/pekarna-$(date +%Y%m%d-%H%M).dump"
 
 pg_dump -Fc -d pekarna -f "$FILE.tmp"
 # Prázdný nebo poškozený dump nesmí vytlačit poslední dobrý.
 test -s "$FILE.tmp"
+# Přečte obsah archivu (hlavička a seznam objektů): odhalí useknutý nebo nečitelný soubor.
+# Neověří, že data jdou obnovit, na to je pravidelný test obnovy níž.
 pg_restore --list "$FILE.tmp" > /dev/null
 mv "$FILE.tmp" "$FILE"
 
@@ -252,7 +271,10 @@ mv "$FILE.tmp" "$FILE"
 find "$DIR" -name 'pekarna-*.dump' -mtime +30 -delete
 ```
 
+Spouštění jako samostatný soubor v `/etc/cron.d/` (formát se sloupcem uživatele), ne v crontabu uživatele, např. `/etc/cron.d/pekarna-backup`:
+
 ```cron
+# /etc/cron.d/pekarna-backup
 30 2 * * *  postgres  /usr/local/bin/pekarna-backup.sh
 ```
 
@@ -265,7 +287,7 @@ Pokud bys spouštěl `pg_dump` s `DATABASE_URL` z `.env` aplikace místo přes s
 
 ### Test obnovy
 
-Prosím jednou po prvním deployi (až jsou v DB demo data) vyzkoušet obnovu na pomocnou databázi a dát vědět, že prošla:
+Prosím poprvé po prvním deployi (až jsou v DB demo data) a pak **pravidelně, jednou měsíčně** (ručně nebo cronem) vyzkoušet obnovu posledního dumpu na pomocnou databázi a dát vědět, že prošla (první výsledek a pak jen při selhání):
 
 ```bash
 sudo -u postgres createdb pekarna_restore_test
@@ -290,7 +312,7 @@ Deploy skript spouští `prisma migrate deploy` **před** restartem API, takže 
    npx prisma migrate status
    ```
 
-2. Zkontrolovat, co z migrace stihlo proběhnout. PostgreSQL migraci nemusí vrátit celou; částečné změny vrátit ručně, nebo (v krajním případě) obnovit databázi z poslední zálohy (bod 5), případně ze zálohy před deployem.
+2. Zkontrolovat, co z migrace stihlo proběhnout. PostgreSQL migraci nemusí vrátit celou; částečné změny vrátit ručně, nebo (v krajním případě) obnovit databázi ze zálohy. Zálohu těsně před `migrate deploy` bude dělat deploy skript (doplní se v C.1, #38); jinak zbývá noční záloha z bodu 5.
 3. Označit migraci jako vrácenou, například:
 
    ```bash
@@ -315,7 +337,7 @@ apachectl -M | grep -E 'remoteip|proxy_http|headers|rewrite'
 sudo -u postgres psql -c '\du pekarna'        # bez atributu Superuser
 sudo -u postgres psql -c '\l pekarna'          # vlastník pekarna, UTF8
 psql "postgresql://pekarna:<heslo>@127.0.0.1:5432/pekarna" -c 'select 1'   # lokálně projde
-node -v                                        # >= v22.22.3 (u uživatele deploye)
+node -v; which node                            # jen nahlásit (bod 4), nic neměnit
 ```
 
 **Po prvním deployi (vlastník dá vědět):**
@@ -331,6 +353,9 @@ curl -s -A "$UA" https://pekarna.berich.cz/api/ready         # {"status":"ok"}, 
 curl -s -o /dev/null -w '%{http_code}\n' -A "$UA" https://pekarna.berich.cz/admin/vydej          # 200
 curl -s -A "$UA" https://pekarna.berich.cz/admin/vydej | grep -o '<title>[^<]*</title>'          # titulek aplikace
 curl -s -o /dev/null -w '%{http_code}\n' -A "$UA" https://pekarna.berich.cz/chunk-NEEXISTUJE.js  # 404
+curl -sI -A "$UA" https://pekarna.berich.cz/chunk-NEEXIST1.js | grep -ic immutable                 # 0 (404 se necachuje)
+curl -s -o /dev/null -w '%{http_code} %{redirect_url}\n' -A "$UA" https://pekarna.berich.cz/api   # 301 …/api/
+curl -s -o /dev/null -w '%{http_code}\n' -A "$UA" https://pekarna.berich.cz/.env                 # 403
 curl -s -o /dev/null -w '%{http_code}\n' -A "$UA" https://pekarna.berich.cz/api/neexistuje       # 404 (JSON z API)
 
 # Hlavičky: web má CSP z vhostu a index.html no-cache
@@ -344,7 +369,7 @@ curl -sI -A "$UA" https://pekarna.berich.cz/api/health | grep -ic content-securi
 
 # Skutečná IP klienta v logu: zavolej web ze svého počítače a v logu musí být tvoje veřejná IP,
 # ne adresa z rozsahů Cloudflare
-tail -n 5 ${APACHE_LOG_DIR}/pekarna-access.log
+tail -n 5 <LOG_DIR>/pekarna-access.log
 ```
 
 Vlastník navíc ověří v logu API (`pm2 logs pekarna-api`), že u požadavků je IP klienta, ne Cloudflare ani `127.0.0.1`.
@@ -362,7 +387,7 @@ Vše je nové a izolované, nic stávajícího se nemění:
 - databáze: `DROP DATABASE pekarna; DROP ROLE pekarna;` (jen po domluvě s vlastníkem);
 - zálohy: odebrat řádek z cronu.
 
-Jediná sdílená změna je případná aktualizace Node (bod 4), ta se týká i Journalu.
+Jediná sdílená změna je případná globální aktualizace Node (bod 4, varianta A), ta se týká i Journalu; její rollback je popsaný tam.
 
 ---
 
@@ -376,9 +401,9 @@ Jediná sdílená změna je případná aktualizace Node (bod 4), ta se týká i
 ## Co prosím vrať ty
 
 - zvolený `<DOCROOT>` a název vhostu;
-- `<BACKUP_DIR>` a nastavenou retenci záloh;
+- `<LOG_DIR>` (kam jdou logy vhostu), `<BACKUP_DIR>` a nastavenou retenci záloh;
 - heslo role `pekarna` (bezpečným kanálem, ne e-mailem v čitelné podobě);
-- verzi Node po případné aktualizaci;
+- verzi a způsob instalace Node (bod 4, nic neměnit);
 - výsledek testu obnovy.
 
 ## Otázky na tebe
@@ -387,5 +412,5 @@ Jediná sdílená změna je případná aktualizace Node (bod 4), ta se týká i
 2. **Obnova seznamu rozsahů Cloudflare:** máš už mechanismus (cron) pro jiný vhost, nebo ho stačí aktualizovat ručně?
 3. **Rotace logů pm2:** běží už pro Journal (`pm2-logrotate`/logrotate)? Pokud ne, nastavíme ji společně, nebo ji necháš na nás?
 4. **Upozornění při selhání zálohy:** jaký kanál používáš u Journalu (e-mail z cronu, monitoring)? Stejný prosím i tady.
-5. **Node:** jak je na serveru nainstalovaný (systémový balíček, NodeSource, nvm) a nevadí aktualizace na 22.22.3+ Journalu a berich-td-serveru?
+5. **Node:** jaká je verze (`node -v`, `which node`) a jak je nainstalovaný (systémový balíček, NodeSource, nvm)? Podle toho zvolíme variantu A nebo B z bodu 4; do té doby prosím nic neměň.
 6. **Cloudflare CSP pravidlo:** existuje v zóně pravidlo, které přidává CSP všem subdoménám? Pokud ano, prosíme o výjimku pro `pekarna.berich.cz`.
