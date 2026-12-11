@@ -5,3 +5,5 @@ export type { GetHealth$Params as GetHealth$Params } from './fn/health/get-healt
 export { getHealth as getHealth } from './fn/health/get-health';
 export type { GetReady$Params as GetReady$Params } from './fn/health/get-ready';
 export { getReady as getReady } from './fn/health/get-ready';
+export type { CreatePublicOrder$Params as CreatePublicOrder$Params } from './fn/public/create-public-order';
+export { createPublicOrder as createPublicOrder } from './fn/public/create-public-order';

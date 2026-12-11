@@ -7,12 +7,22 @@ export { RequestBuilder } from './request-builder';
 export type { StrictHttpResponse } from './strict-http-response';
 
 
+export type { CreatePublicOrderDto } from './models/create-public-order-dto';
 export type { HealthDto } from './models/health-dto';
 export type { HealthStatus } from './models/health-status';
+export type { OrderCreatedDto } from './models/order-created-dto';
+export type { OrderErrorDto } from './models/order-error-dto';
+export type { OrderItemInputDto } from './models/order-item-input-dto';
+export type { OrderItemSummaryDto } from './models/order-item-summary-dto';
+export type { OrderSource } from './models/order-source';
+export type { OrderStatus } from './models/order-status';
 export { BaseService } from './base-service';
 export { HealthService } from './services/health.service';
+export { PublicService } from './services/public.service';
 
 export type { GetHealth$Params as GetHealth$Params } from './fn/health/get-health';
 export { getHealth as getHealth } from './fn/health/get-health';
 export type { GetReady$Params as GetReady$Params } from './fn/health/get-ready';
 export { getReady as getReady } from './fn/health/get-ready';
+export type { CreatePublicOrder$Params as CreatePublicOrder$Params } from './fn/public/create-public-order';
+export { createPublicOrder as createPublicOrder } from './fn/public/create-public-order';
