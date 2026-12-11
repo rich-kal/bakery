@@ -638,6 +638,154 @@
           "pickup"
         ]
       }
+    },
+    "/api/production": {
+      "get": {
+        "operationId": "getProductionPlan",
+        "parameters": [
+          {
+            "name": "date",
+            "required": false,
+            "in": "query",
+            "description": "Den výroby / vyzvednutí. Výchozí: zítra (Europe/Prague).",
+            "schema": {
+              "format": "date",
+              "example": "2026-12-12",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProductionPlanDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Neplatné datum (YYYY-MM-DD): VALIDATION_ERROR.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrderErrorDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Nepřihlášený (UNAUTHENTICATED).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthErrorDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Přihlášený bez potřebné role (FORBIDDEN).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthErrorDto"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Pekárna nemá nastavení (BAKERY_NOT_CONFIGURED).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrderErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "pekarna_session": []
+          }
+        ],
+        "summary": "Plán výroby na den: objednáno + rezerva = napéct pro každý výrobek; uzamčení uzávěrkou.",
+        "tags": [
+          "production"
+        ]
+      }
+    },
+    "/api/production/history": {
+      "get": {
+        "operationId": "getProductionHistory",
+        "parameters": [
+          {
+            "name": "date",
+            "required": false,
+            "in": "query",
+            "description": "Den výroby / vyzvednutí. Výchozí: zítra (Europe/Prague).",
+            "schema": {
+              "format": "date",
+              "example": "2026-12-12",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProductionHistoryDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Neplatné datum (YYYY-MM-DD): VALIDATION_ERROR.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrderErrorDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Nepřihlášený (UNAUTHENTICATED).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthErrorDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Přihlášený bez potřebné role (FORBIDDEN).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "pekarna_session": []
+          }
+        ],
+        "summary": "Historie k plánu: posledních 4 stejných dnů v týdnu (bez zavřených), objednáno / vyzvednuto / nevyzvednuto.",
+        "tags": [
+          "production"
+        ]
+      }
     }
   },
   "info": {
@@ -1395,6 +1543,203 @@
           "statusCode",
           "code",
           "message"
+        ]
+      },
+      "ProductionItemDto": {
+        "type": "object",
+        "properties": {
+          "productId": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string",
+            "example": "Rohlík"
+          },
+          "unit": {
+            "type": "string",
+            "example": "ks"
+          },
+          "onBakeDay": {
+            "type": "boolean",
+            "description": "Peče se výrobek ten den podle sortimentu (aktivní, den v bakeDays)? false = výrobek se v plánu objevil jen proto, že na něj existují objednávky (např. po změně sortimentu nebo z pultu)."
+          },
+          "ordered": {
+            "type": "number",
+            "description": "Objednáno: kusy v objednávkách NEW + PICKED_UP.",
+            "example": 40
+          },
+          "orderedAfterCutoff": {
+            "type": "number",
+            "description": "Z `ordered` kusy v objednávkách vytvořených po uzávěrce (personál po telefonu nebo u pultu), pro zvýraznění v uzamčeném plánu.",
+            "example": 2
+          },
+          "bufferPcs": {
+            "type": "number",
+            "description": "Rezerva na pult nastavená u výrobku, v kusech.",
+            "example": 5
+          },
+          "bufferPct": {
+            "type": "number",
+            "description": "Rezerva na pult nastavená u výrobku jako podíl objednaného (0.1 = 10 %).",
+            "example": 0.1
+          },
+          "buffer": {
+            "type": "number",
+            "description": "Rezerva: max(bufferPcs, ceil(ordered * bufferPct)). V zavřený den (`open: false`) a u výrobku, který se ten den nepeče (`onBakeDay: false`), je 0: na pultu se neprodává.",
+            "example": 5
+          },
+          "toBake": {
+            "type": "number",
+            "description": "Napéct: ordered + buffer.",
+            "example": 45
+          }
+        },
+        "required": [
+          "productId",
+          "name",
+          "unit",
+          "onBakeDay",
+          "ordered",
+          "orderedAfterCutoff",
+          "bufferPcs",
+          "bufferPct",
+          "buffer",
+          "toBake"
+        ]
+      },
+      "ProductionPlanDto": {
+        "type": "object",
+        "properties": {
+          "date": {
+            "type": "string",
+            "format": "date",
+            "example": "2026-12-12"
+          },
+          "open": {
+            "type": "boolean",
+            "description": "Má pekárna ten den otevřeno (otevírací den v týdnu a není zavřený den)?"
+          },
+          "locked": {
+            "type": "boolean",
+            "description": "Plán je uzamčený: uplynula uzávěrka (D-1 cutoffTime, Europe/Prague), zákazníci už objednávat nemohou. Další objednávky personálu se přičtou a jsou v `orderedAfterCutoff`."
+          },
+          "cutoffAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Okamžik uzávěrky pro tento den (UTC).",
+            "example": "2026-12-11T13:00:00.000Z"
+          },
+          "products": {
+            "description": "Výrobky, které se ten den pečou, a výrobky s objednávkami na ten den; podle sortOrder a názvu.",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ProductionItemDto"
+            }
+          }
+        },
+        "required": [
+          "date",
+          "open",
+          "locked",
+          "cutoffAt",
+          "products"
+        ]
+      },
+      "ProductionHistoryDayDto": {
+        "type": "object",
+        "properties": {
+          "date": {
+            "type": "string",
+            "format": "date",
+            "example": "2026-12-12"
+          },
+          "ordered": {
+            "type": "number",
+            "description": "Objednáno: kusy ve všech objednávkách kromě zrušených, tedy PICKED_UP + NO_SHOW a případně NEW, které job ještě nepřepnul na NO_SHOW. Proto ordered ≥ pickedUp + noShow.",
+            "example": 42
+          },
+          "pickedUp": {
+            "type": "number",
+            "description": "Vyzvednuto (PICKED_UP).",
+            "example": 39
+          },
+          "noShow": {
+            "type": "number",
+            "description": "Nevyzvednuto (NO_SHOW).",
+            "example": 3
+          }
+        },
+        "required": [
+          "date",
+          "ordered",
+          "pickedUp",
+          "noShow"
+        ]
+      },
+      "ProductionHistoryItemDto": {
+        "type": "object",
+        "properties": {
+          "productId": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string",
+            "example": "Rohlík"
+          },
+          "unit": {
+            "type": "string",
+            "example": "ks"
+          },
+          "days": {
+            "description": "Jeden záznam pro každý den z `dates`, ve stejném pořadí (den bez objednávek = nuly).",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ProductionHistoryDayDto"
+            }
+          }
+        },
+        "required": [
+          "productId",
+          "name",
+          "unit",
+          "days"
+        ]
+      },
+      "ProductionHistoryDto": {
+        "type": "object",
+        "properties": {
+          "date": {
+            "type": "string",
+            "format": "date",
+            "example": "2026-12-12",
+            "description": "Den plánu, ke kterému historie patří."
+          },
+          "dates": {
+            "description": "Až 4 předchozí stejné dny v týdnu, nejnovější první. Zavřené dny se přeskočí (vezme se další stejný den v týdnu dřív, nejvýš 12 týdnů zpět). Dny mimo otevírací dny v týdnu (`openDays`) se nepřeskakují: openDays je dnešní nastavení, ne historický fakt, historie ukazuje, co v ty dny skutečně bylo.",
+            "example": [
+              "2026-12-05",
+              "2026-11-28",
+              "2026-11-21",
+              "2026-11-14"
+            ],
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          "products": {
+            "description": "Výrobky, které se v den `date` pečou, a výrobky s objednávkami v `dates`; podle sortOrder a názvu.",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ProductionHistoryItemDto"
+            }
+          }
+        },
+        "required": [
+          "date",
+          "dates",
+          "products"
         ]
       }
     }

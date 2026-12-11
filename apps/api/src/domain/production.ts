@@ -26,3 +26,28 @@ export function bufferFor(ordered: number, bufferPcs: number, bufferPct: number)
 export function toBake(ordered: number, bufferPcs: number, bufferPct: number): number {
   return ordered + bufferFor(ordered, bufferPcs, bufferPct);
 }
+
+/** Řádek plánu výroby pro jeden výrobek a den. */
+export interface ProductionLine {
+  /** Rezerva na pult v kusech. */
+  buffer: number;
+  /** Napéct: objednáno + rezerva. */
+  toBake: number;
+}
+
+/**
+ * Pravidlo 5 pro konkrétní den: rezerva na pult se peče jen tehdy, když se ten den na pultu
+ * prodává, tedy pekárna má otevřeno (`open`) a výrobek se ten den podle sortimentu peče
+ * (`onBakeDay`). V zavřený den nebo u výrobku mimo jeho dny pečení (objednávky zapsané personálem,
+ * vyřazený výrobek) je rezerva 0 a napéct = objednáno.
+ */
+export function productionLine(
+  ordered: number,
+  bufferPcs: number,
+  bufferPct: number,
+  day: { open: boolean; onBakeDay: boolean },
+): ProductionLine {
+  const buffer = bufferFor(ordered, bufferPcs, bufferPct);
+  if (!day.open || !day.onBakeDay) return { buffer: 0, toBake: ordered };
+  return { buffer, toBake: toBake(ordered, bufferPcs, bufferPct) };
+}

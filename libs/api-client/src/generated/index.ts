@@ -31,6 +31,11 @@ export type { PickupItemDto } from './models/pickup-item-dto';
 export type { PickupListDto } from './models/pickup-list-dto';
 export type { PickupOrderDto } from './models/pickup-order-dto';
 export type { PickupSlotDto } from './models/pickup-slot-dto';
+export type { ProductionHistoryDayDto } from './models/production-history-day-dto';
+export type { ProductionHistoryDto } from './models/production-history-dto';
+export type { ProductionHistoryItemDto } from './models/production-history-item-dto';
+export type { ProductionItemDto } from './models/production-item-dto';
+export type { ProductionPlanDto } from './models/production-plan-dto';
 export type { Role } from './models/role';
 export type { UserDto } from './models/user-dto';
 export { BaseService } from './base-service';
@@ -38,6 +43,7 @@ export { HealthService } from './services/health.service';
 export { AuthService } from './services/auth.service';
 export { PublicService } from './services/public.service';
 export { PickupService } from './services/pickup.service';
+export { ProductionService } from './services/production.service';
 
 export type { GetHealth$Params as GetHealth$Params } from './fn/health/get-health';
 export { getHealth as getHealth } from './fn/health/get-health';
@@ -63,3 +69,7 @@ export type { MarkPickedUp$Params as MarkPickedUp$Params } from './fn/pickup/mar
 export { markPickedUp as markPickedUp } from './fn/pickup/mark-picked-up';
 export type { UndoPickedUp$Params as UndoPickedUp$Params } from './fn/pickup/undo-picked-up';
 export { undoPickedUp as undoPickedUp } from './fn/pickup/undo-picked-up';
+export type { GetProductionPlan$Params as GetProductionPlan$Params } from './fn/production/get-production-plan';
+export { getProductionPlan as getProductionPlan } from './fn/production/get-production-plan';
+export type { GetProductionHistory$Params as GetProductionHistory$Params } from './fn/production/get-production-history';
+export { getProductionHistory as getProductionHistory } from './fn/production/get-production-history';

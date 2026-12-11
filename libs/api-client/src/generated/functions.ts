@@ -25,3 +25,7 @@ export type { MarkPickedUp$Params as MarkPickedUp$Params } from './fn/pickup/mar
 export { markPickedUp as markPickedUp } from './fn/pickup/mark-picked-up';
 export type { UndoPickedUp$Params as UndoPickedUp$Params } from './fn/pickup/undo-picked-up';
 export { undoPickedUp as undoPickedUp } from './fn/pickup/undo-picked-up';
+export type { GetProductionPlan$Params as GetProductionPlan$Params } from './fn/production/get-production-plan';
+export { getProductionPlan as getProductionPlan } from './fn/production/get-production-plan';
+export type { GetProductionHistory$Params as GetProductionHistory$Params } from './fn/production/get-production-history';
+export { getProductionHistory as getProductionHistory } from './fn/production/get-production-history';
