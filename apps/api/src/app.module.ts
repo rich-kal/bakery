@@ -1,6 +1,8 @@
 import { DynamicModule, Module } from '@nestjs/common';
+import { ThrottlerModule } from '@nestjs/throttler';
 import { LoggerModule } from 'nestjs-pino';
 import type { DestinationStream } from 'pino';
+import { AuthModule } from './auth/auth.module.js';
 import { CatalogModule } from './catalog/catalog.module.js';
 import { ClockModule } from './common/clock.js';
 import { loadConfig } from './config.js';
@@ -18,8 +20,13 @@ export class AppModule {
       module: AppModule,
       imports: [
         LoggerModule.forRoot(loggerParams({ production, destination: options.logDestination })),
+        // Rate limiting: paměťové úložiště stačí (API běží jako jeden pm2 proces). Guard není
+        // globální: limit platí jen na endpointech s `@UseGuards(ThrottlerGuard)` + `@Throttle`
+        // (vytvoření objednávky, login) a každý endpoint má vlastní čítač na IP.
+        ThrottlerModule.forRoot([{ name: 'default', ttl: 60_000, limit: 5 }]),
         PrismaModule,
         ClockModule,
+        AuthModule,
         CatalogModule,
         OrdersModule,
       ],
