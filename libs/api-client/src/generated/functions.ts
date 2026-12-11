@@ -19,3 +19,9 @@ export type { GetBakeryInfo$Params as GetBakeryInfo$Params } from './fn/public/g
 export { getBakeryInfo as getBakeryInfo } from './fn/public/get-bakery-info';
 export type { CreatePublicOrder$Params as CreatePublicOrder$Params } from './fn/public/create-public-order';
 export { createPublicOrder as createPublicOrder } from './fn/public/create-public-order';
+export type { GetPickupList$Params as GetPickupList$Params } from './fn/pickup/get-pickup-list';
+export { getPickupList as getPickupList } from './fn/pickup/get-pickup-list';
+export type { MarkPickedUp$Params as MarkPickedUp$Params } from './fn/pickup/mark-picked-up';
+export { markPickedUp as markPickedUp } from './fn/pickup/mark-picked-up';
+export type { UndoPickedUp$Params as UndoPickedUp$Params } from './fn/pickup/undo-picked-up';
+export { undoPickedUp as undoPickedUp } from './fn/pickup/undo-picked-up';

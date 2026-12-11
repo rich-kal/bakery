@@ -404,6 +404,240 @@
           "public"
         ]
       }
+    },
+    "/api/pickup": {
+      "get": {
+        "operationId": "getPickupList",
+        "parameters": [
+          {
+            "name": "date",
+            "required": false,
+            "in": "query",
+            "description": "Den výdeje. Výchozí: dnes (Europe/Prague).",
+            "schema": {
+              "format": "date",
+              "example": "2026-12-12",
+              "type": "string"
+            }
+          },
+          {
+            "name": "q",
+            "required": false,
+            "in": "query",
+            "description": "Hledání: kód (bez ohledu na velikost písmen, i začátek), část jména (bez diakritiky), část telefonu (aspoň 3 číslice, s mezerami i s +420).",
+            "schema": {
+              "maxLength": 100,
+              "example": "novak",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PickupListDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Neplatné datum nebo dotaz (VALIDATION_ERROR).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PickupErrorDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Nepřihlášený (UNAUTHENTICATED).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthErrorDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Přihlášený bez potřebné role (FORBIDDEN).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "pekarna_session": []
+          }
+        ],
+        "summary": "Objednávky k výdeji na den (výchozí dnes v Praze), podle okna a jména, s hledáním.",
+        "tags": [
+          "pickup"
+        ]
+      }
+    },
+    "/api/pickup/{id}/picked-up": {
+      "post": {
+        "description": "Zápis musí přijít z webu pekárny (Sec-Fetch-Site / Origin), jinak 403 CROSS_SITE_REQUEST (ochrana proti CSRF).",
+        "operationId": "markPickedUp",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PickupOrderDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Nepřihlášený (UNAUTHENTICATED).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthErrorDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Přihlášený bez potřebné role (FORBIDDEN).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthErrorDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Objednávka neexistuje (ORDER_NOT_FOUND).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PickupErrorDto"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Zrušenou nebo nevyzvednutou (NO_SHOW) objednávku nejde vyzvednout (INVALID_TRANSITION).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PickupErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "pekarna_session": []
+          }
+        ],
+        "summary": "Vyzvednuto: NEW → PICKED_UP (čas z hodin serveru). Už vyzvednutou vrátí beze změny.",
+        "tags": [
+          "pickup"
+        ]
+      }
+    },
+    "/api/pickup/{id}/undo": {
+      "post": {
+        "description": "Zápis musí přijít z webu pekárny (Sec-Fetch-Site / Origin), jinak 403 CROSS_SITE_REQUEST (ochrana proti CSRF).",
+        "operationId": "undoPickedUp",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PickupOrderDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Nepřihlášený (UNAUTHENTICATED).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthErrorDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Přihlášený bez potřebné role (FORBIDDEN).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthErrorDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Objednávka neexistuje (ORDER_NOT_FOUND).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PickupErrorDto"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Vrátit nejde (INVALID_TRANSITION): details.reason NOT_PICKED_UP (zrušená, NO_SHOW) nebo NOT_SAME_DAY.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PickupErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "pekarna_session": []
+          }
+        ],
+        "summary": "Oprava omylu u pultu: PICKED_UP → NEW, jen v den vyzvednutí. Objednávku v NEW vrátí beze změny.",
+        "tags": [
+          "pickup"
+        ]
+      }
     }
   },
   "info": {
@@ -998,6 +1232,169 @@
           "source",
           "items",
           "totalHalere"
+        ]
+      },
+      "PickupItemDto": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "example": "Rohlík"
+          },
+          "unit": {
+            "type": "string",
+            "example": "ks"
+          },
+          "quantity": {
+            "type": "number",
+            "example": 6
+          }
+        },
+        "required": [
+          "name",
+          "unit",
+          "quantity"
+        ]
+      },
+      "PickupOrderDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "ID objednávky (pro vyzvednutí a vrácení)."
+          },
+          "code": {
+            "type": "string",
+            "description": "Kód rezervace.",
+            "example": "K7P2"
+          },
+          "customerName": {
+            "type": "string",
+            "example": "Jana Nováková"
+          },
+          "phone": {
+            "type": "string",
+            "description": "Telefon pro zobrazení.",
+            "example": "+420 777 123 456"
+          },
+          "pickupDate": {
+            "type": "string",
+            "format": "date",
+            "example": "2026-12-12"
+          },
+          "pickupSlot": {
+            "type": "string",
+            "description": "Výdejní okno.",
+            "example": "06:30-09:00"
+          },
+          "items": {
+            "description": "Položky podle pořadí výrobků v sortimentu.",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PickupItemDto"
+            }
+          },
+          "totalHalere": {
+            "type": "number",
+            "description": "Cena celkem v haléřích (ceny v okamžiku objednávky).",
+            "example": 2100
+          },
+          "status": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/OrderStatus"
+              }
+            ]
+          },
+          "source": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/OrderSource"
+              }
+            ]
+          },
+          "pickedUpAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true,
+            "description": "Kdy se objednávka vyzvedla."
+          }
+        },
+        "required": [
+          "id",
+          "code",
+          "customerName",
+          "phone",
+          "pickupDate",
+          "pickupSlot",
+          "items",
+          "totalHalere",
+          "status",
+          "source",
+          "pickedUpAt"
+        ]
+      },
+      "PickupListDto": {
+        "type": "object",
+        "properties": {
+          "date": {
+            "type": "string",
+            "format": "date",
+            "example": "2026-12-12"
+          },
+          "orders": {
+            "description": "Objednávky dne ve stavech NEW, PICKED_UP a NO_SHOW (zrušené se nevydávají), seřazené podle výdejního okna a jména.",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PickupOrderDto"
+            }
+          }
+        },
+        "required": [
+          "date",
+          "orders"
+        ]
+      },
+      "PickupErrorCode": {
+        "type": "string",
+        "enum": [
+          "VALIDATION_ERROR",
+          "ORDER_NOT_FOUND",
+          "INVALID_TRANSITION",
+          "TEMPORARILY_UNAVAILABLE",
+          "INTERNAL_ERROR"
+        ],
+        "description": "400: VALIDATION_ERROR (details.messages). 404: ORDER_NOT_FOUND. 409: INVALID_TRANSITION (details.from, details.to, u vrácení details.reason NOT_PICKED_UP | NOT_SAME_DAY). 503: TEMPORARILY_UNAVAILABLE. 500: INTERNAL_ERROR."
+      },
+      "PickupErrorDto": {
+        "type": "object",
+        "properties": {
+          "statusCode": {
+            "type": "number",
+            "example": 409
+          },
+          "code": {
+            "example": "INVALID_TRANSITION",
+            "description": "400: VALIDATION_ERROR (details.messages). 404: ORDER_NOT_FOUND. 409: INVALID_TRANSITION (details.from, details.to, u vrácení details.reason NOT_PICKED_UP | NOT_SAME_DAY). 503: TEMPORARILY_UNAVAILABLE. 500: INTERNAL_ERROR.",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PickupErrorCode"
+              }
+            ]
+          },
+          "message": {
+            "type": "string",
+            "example": "Objednávku nelze převést ze stavu CANCELLED do PICKED_UP."
+          },
+          "details": {
+            "type": "object",
+            "additionalProperties": true
+          }
+        },
+        "required": [
+          "statusCode",
+          "code",
+          "message"
         ]
       }
     }
