@@ -53,7 +53,8 @@ export function loggerParams(options: { production: boolean; destination?: Desti
     level: process.env['LOG_LEVEL'] ?? 'info',
     genReqId: requestId,
     redact: {
-      paths: ['req.headers.authorization', 'req.headers.cookie'],
+      // Referer = celá URL stránky webu: může nést hledané jméno/telefon (výdej) nebo token storna v cestě.
+      paths: ['req.headers.authorization', 'req.headers.cookie', 'req.headers.referer'],
       censor: '[skryto]',
     },
     // Z odpovědi stačí status; hlavičky (helmet) by jen zahlcovaly log.
