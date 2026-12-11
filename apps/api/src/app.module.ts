@@ -1,6 +1,7 @@
 import { DynamicModule, Module } from '@nestjs/common';
 import { LoggerModule } from 'nestjs-pino';
 import type { DestinationStream } from 'pino';
+import { BakeryModule } from './bakery/bakery.module.js';
 import { CatalogModule } from './catalog/catalog.module.js';
 import { ClockModule } from './common/clock.js';
 import { loadConfig } from './config.js';
@@ -21,6 +22,7 @@ export class AppModule {
         PrismaModule,
         ClockModule,
         CatalogModule,
+        BakeryModule,
         OrdersModule,
       ],
       controllers: [HealthController],
