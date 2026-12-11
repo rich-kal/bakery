@@ -1,6 +1,7 @@
 import { BadRequestException, HttpException, HttpStatus } from '@nestjs/common';
 import { ThrottlerException } from '@nestjs/throttler';
 import { describe, expect, it } from 'vitest';
+import { AuthError } from '../auth/auth-error.js';
 import { DomainError } from '../domain/index.js';
 import { Prisma } from '../generated/prisma/client.js';
 import { ORDER_ERROR_CODES, ORDER_ERROR_STATUS, OrderError } from './order-error.js';
@@ -40,6 +41,14 @@ describe('převod chyb objednávky na OrderErrorDto', () => {
       statusCode: 400,
       code: 'VALIDATION_ERROR',
     });
+  });
+
+  it('AuthError z guardu projde beze změny (401 UNAUTHENTICATED, 403 FORBIDDEN)', () => {
+    expect(toOrderErrorBody(new AuthError('UNAUTHENTICATED'))).toEqual({
+      body: { statusCode: 401, code: 'UNAUTHENTICATED', message: 'Přihlaste se prosím.' },
+      unexpected: false,
+    });
+    expect(toOrderErrorBody(new AuthError('FORBIDDEN')).body).toMatchObject({ statusCode: 403, code: 'FORBIDDEN' });
   });
 
   it('throttler → 429 TOO_MANY_REQUESTS', () => {
