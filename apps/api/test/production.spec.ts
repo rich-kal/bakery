@@ -12,6 +12,7 @@ import {
   type Settings,
 } from '../src/generated/prisma/client.js';
 import { PrismaService } from '../src/prisma/prisma.service.js';
+import type { ProductionHistoryDto, ProductionPlanDto } from '../src/production/production.dto.js';
 import { authCookieFor, makeUser } from './auth.helpers.js';
 import { createTestApp } from './test-app.js';
 
@@ -171,18 +172,21 @@ describe.runIf(databaseUrl)('plán výroby a historie (DB)', () => {
   });
 
   const get = (url: string, cookie = staffCookie) => request(app.getHttpServer()).get(url).set('Cookie', cookie);
-  const mine = <T extends { productId: string }>(products: T[]) =>
-    Object.fromEntries(
-      products
-        .filter((p) => Object.values(ids).includes(p.productId))
-        .map((p) => [Object.entries(ids).find(([, id]) => id === p.productId)![0], p]),
-    );
+  /** Jen výrobky tohoto testu, podle klíče z `ids` (ostatní výrobky v DB ignoruje). */
+  const mine = <T extends { productId: string }>(products: T[]): Partial<Record<keyof typeof ids, T>> => {
+    const byId = new Map(Object.entries(ids).map(([key, id]) => [id, key as keyof typeof ids]));
+    return Object.fromEntries(
+      products.filter((p) => byId.has(p.productId)).map((p) => [byId.get(p.productId)!, p]),
+    ) as Partial<Record<keyof typeof ids, T>>;
+  };
+  const planOf = (body: unknown) => mine((body as ProductionPlanDto).products);
+  const historyOf = (body: unknown) => mine((body as ProductionHistoryDto).products);
 
   describe('GET /api/production', () => {
     it('napéct = objednáno + max(kusy, ceil(% objednaného)); NO_SHOW a CANCELLED se nepočítají', async () => {
       clock.instant = BEFORE_CUTOFF;
       const res = await get(`/api/production?date=${DAY}`).expect(200);
-      const plan = mine(res.body.products);
+      const plan = planOf(res.body);
 
       expect(plan.kusy).toEqual({
         productId: ids.kusy,
@@ -203,7 +207,7 @@ describe.runIf(databaseUrl)('plán výroby a historie (DB)', () => {
 
     it('výrobek, který se ten den nepeče, v plánu není; vyřazený s objednávkami ano (onBakeDay false)', async () => {
       const res = await get(`/api/production?date=${DAY}`).expect(200);
-      const plan = mine(res.body.products);
+      const plan = planOf(res.body);
       expect(plan.jinyDen).toBeUndefined();
       expect(plan.neaktivni).toMatchObject({ onBakeDay: false, ordered: 2, toBake: 2 });
       // Pořadí podle sortOrder.
@@ -225,7 +229,7 @@ describe.runIf(databaseUrl)('plán výroby a historie (DB)', () => {
       clock.instant = CUTOFF;
       res = await get(`/api/production?date=${DAY}`).expect(200);
       expect(res.body.locked).toBe(true);
-      expect(mine(res.body.products).kusy).toMatchObject({ ordered: 34, orderedAfterCutoff: 4 });
+      expect(planOf(res.body).kusy).toMatchObject({ ordered: 34, orderedAfterCutoff: 4 });
     });
 
     it('bez data: zítřek v Praze; zavřený den má open false', async () => {
@@ -238,7 +242,7 @@ describe.runIf(databaseUrl)('plán výroby a historie (DB)', () => {
 
       res = await get(`/api/production?date=${HOLIDAY}`).expect(200);
       expect(res.body.open).toBe(false);
-      expect(mine(res.body.products).kusy).toMatchObject({ ordered: 99 });
+      expect(planOf(res.body).kusy).toMatchObject({ ordered: 99 });
       res = await get('/api/production?date=2032-03-14').expect(200); // neděle, mimo openDays
       expect(res.body.open).toBe(false);
       clock.instant = BEFORE_CUTOFF;
@@ -274,7 +278,7 @@ describe.runIf(databaseUrl)('plán výroby a historie (DB)', () => {
       const res = await get(`/api/production/history?date=${DAY}`).expect(200);
       expect(res.body.date).toBe(DAY);
       expect(res.body.dates).toEqual(HISTORY);
-      const history = mine(res.body.products);
+      const history = historyOf(res.body);
       expect(history.kusy).toEqual({
         productId: ids.kusy,
         name: `A kusy ${runId}`,
@@ -286,8 +290,8 @@ describe.runIf(databaseUrl)('plán výroby a historie (DB)', () => {
           { date: '2032-02-05', ordered: 1, pickedUp: 0, noShow: 1 },
         ],
       });
-      expect(history.procenta.days.map((day: { ordered: number }) => day.ordered)).toEqual([0, 0, 0, 0]);
-      expect(history.neaktivni.days[2]).toEqual({ date: '2032-02-12', ordered: 6, pickedUp: 6, noShow: 0 });
+      expect(history.procenta?.days.map((day) => day.ordered)).toEqual([0, 0, 0, 0]);
+      expect(history.neaktivni?.days[2]).toEqual({ date: '2032-02-12', ordered: 6, pickedUp: 6, noShow: 0 });
       expect(history.jinyDen).toBeUndefined();
     });
 
