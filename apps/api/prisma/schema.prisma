@@ -1,13 +1,135 @@
-// Prisma schéma API. Doménový model (CLAUDE.md sekce 6) přijde ve Fázi 2.
+// Prisma schéma API: doménový model podle CLAUDE.md sekce 6.
 // Připojení k DB je v prisma.config.ts (DATABASE_URL).
+//
+// Konvence:
+// - peníze vždy v haléřích (`Int`), nikdy float;
+// - kalendářní dny jako `@db.Date` (den vyzvednutí v Europe/Prague, bez času);
+// - telefon normalizovaný `+420XXXXXXXXX` (src/common/phone.ts);
+// - CHECK omezení (kusy > 0, ceny >= 0, limity, procento rezervy, singleton Settings)
+//   Prisma ve schématu neumí, jsou ručně v SQL migraci 20261211084219_domain_model.
 
 generator client {
-  provider     = "prisma-client"
-  output       = "../src/generated/prisma"
+  provider            = "prisma-client"
+  output              = "../src/generated/prisma"
   moduleFormat        = "esm"
   importFileExtension = "js"
 }
 
 datasource db {
   provider = "postgresql"
+}
+
+model Product {
+  id          String      @id @default(cuid())
+  name        String
+  description String?
+  /// Cena za jednotku v haléřích.
+  priceHalere Int
+  unit        String      @default("ks")
+  /// Dny, kdy se peče: 1 = pondělí … 7 = neděle.
+  bakeDays    Int[]
+  /// Denní limit kusů; null = bez limitu.
+  dailyLimit  Int?
+  /// Rezerva na pult v kusech.
+  bufferPcs   Int         @default(0)
+  /// Rezerva na pult jako podíl objednaného (0–1, např. 0.1 = 10 %).
+  bufferPct   Float       @default(0)
+  active      Boolean     @default(true)
+  sortOrder   Int         @default(0)
+  items       OrderItem[]
+}
+
+model Order {
+  id           String      @id @default(cuid())
+  /// Kód rezervace (4 znaky bez zaměnitelných), unikátní v rámci dne.
+  code         String
+  /// Den vyzvednutí (kalendářní den v Europe/Prague).
+  pickupDate   DateTime    @db.Date
+  /// Výdejní okno ve tvaru "06:30-09:00".
+  pickupSlot   String
+  customerName String
+  /// Normalizovaný telefon "+420XXXXXXXXX".
+  phone        String
+  email        String?
+  note         String?
+  status       OrderStatus @default(NEW)
+  source       OrderSource @default(WEB)
+  /// Tajný token pro zrušení zákazníkem (odkaz v potvrzení).
+  cancelToken  String      @unique
+  createdAt    DateTime    @default(now())
+  pickedUpAt   DateTime?
+  items        OrderItem[]
+
+  @@unique([pickupDate, code])
+  // Výdej a plán výroby: objednávky dne podle stavu.
+  @@index([pickupDate, status])
+  // Rychlá telefonická objednávka: dohledání jména podle telefonu.
+  @@index([phone])
+}
+
+model OrderItem {
+  id          String  @id @default(cuid())
+  orderId     String
+  productId   String
+  quantity    Int
+  /// Cena za jednotku v haléřích v okamžiku objednávky.
+  priceHalere Int
+  order       Order   @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  product     Product @relation(fields: [productId], references: [id])
+
+  // PostgreSQL cizí klíče neindexuje sám; kapacita a výroba sčítají položky podle výrobku.
+  @@index([orderId])
+  @@index([productId])
+}
+
+/// Nastavení pekárny, jediný řádek (id = 1, hlídá CHECK v migraci).
+model Settings {
+  id          Int      @id @default(1)
+  /// Uzávěrka objednávek na den D v D-1 (čas v Europe/Prague, "HH:MM").
+  cutoffTime  String   @default("14:00")
+  /// Kolik dní dopředu lze objednat.
+  daysAhead   Int      @default(7)
+  /// Výdejní okna ve tvaru "06:30-09:00".
+  pickupSlots String[]
+  /// Otevírací dny: 1 = pondělí … 7 = neděle.
+  openDays    Int[]
+  /// Zavírací doba (po ní se nevyzvednuté objednávky přepnou na NO_SHOW).
+  closingTime String   @default("17:00")
+  bakeryName  String
+  phone       String
+  address     String
+}
+
+/// Zavřený den (svátek, dovolená).
+model ClosedDay {
+  date   DateTime @id @db.Date
+  reason String?
+}
+
+model User {
+  id           String @id @default(cuid())
+  email        String @unique
+  /// Hash hesla (argon2).
+  passwordHash String
+  name         String
+  role         Role
+}
+
+/// Objednávka je potvrzená vytvořením, stav CONFIRMED nemáme (viz #15).
+enum OrderStatus {
+  NEW
+  PICKED_UP
+  NO_SHOW
+  CANCELLED
+}
+
+enum OrderSource {
+  WEB
+  PHONE
+  COUNTER
+}
+
+enum Role {
+  OWNER
+  STAFF
 }

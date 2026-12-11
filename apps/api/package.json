@@ -9,12 +9,14 @@
     "start": "node dist/main.js",
     "lint": "prisma generate && tsc --noEmit -p tsconfig.json",
     "test": "prisma generate && vitest run",
+    "test:coverage": "prisma generate && vitest run --coverage",
     "build": "prisma generate && tsc -p tsconfig.build.json",
     "spec": "prisma generate && node --import @swc-node/register/esm-register src/openapi/generate.ts",
     "db:migrate:deploy": "prisma migrate deploy",
     "db:migrate:dev": "prisma migrate dev"
   },
   "dependencies": {
+    "@date-fns/tz": "^1.5.0",
     "@nestjs/common": "^12.6.3",
     "@nestjs/core": "^12.6.3",
     "@nestjs/platform-express": "^12.6.3",
@@ -39,6 +41,7 @@
     "@types/node": "^22.20.8",
     "@types/pg": "^8.23.1",
     "@types/supertest": "^7.2.1",
+    "@vitest/coverage-v8": "^5.1.2",
     "pino-pretty": "^13.2.0",
     "prisma": "^7.10.1",
     "supertest": "^7.3.2",
