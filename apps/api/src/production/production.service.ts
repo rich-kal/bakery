@@ -2,7 +2,6 @@ import { Injectable } from '@nestjs/common';
 import { Clock } from '../common/clock.js';
 import {
   addDays,
-  bufferFor,
   type CalendarDate,
   cutoffInstant,
   fromDbDate,
@@ -13,7 +12,7 @@ import {
   isProductAvailable,
   parseCalendarDate,
   pragueDate,
-  toBake,
+  productionLine,
   toDbDate,
 } from '../domain/index.js';
 import { BAKERY_NOT_CONFIGURED_MESSAGE, OrderError } from '../orders/order-error.js';
@@ -40,8 +39,9 @@ export class ProductionService {
 
   /**
    * Plán výroby na den `date` (výchozí zítra v Praze): pro každý výrobek objednáno, rezerva
-   * a napéct (pravidlo 5, jen přes doménové `bufferFor`/`toBake`). Od uzávěrky D-1 je plán
-   * uzamčený (pravidlo 1) a objednávky personálu vytvořené po ní jsou v `orderedAfterCutoff`.
+   * a napéct (pravidlo 5, jen přes doménové `productionLine`; v zavřený den a mimo den pečení
+   * výrobku je rezerva 0). Od uzávěrky D-1 je plán uzamčený (pravidlo 1) a objednávky personálu
+   * vytvořené po ní jsou v `orderedAfterCutoff`.
    */
   async plan(dateParam?: string): Promise<ProductionPlanDto> {
     const now = this.clock.now();
@@ -55,6 +55,11 @@ export class ProductionService {
       plannedPieces(this.prisma, date, cutoffAt),
     ]);
 
+    const open = isOpenDay(
+      date,
+      settings.openDays,
+      closed.map((row) => fromDbDate(row.date)),
+    );
     const items = products
       .map((product) => ({ product, onBakeDay: isProductAvailable(product, date), pieces: pieces.get(product.id) }))
       .filter(({ onBakeDay, pieces: p }) => onBakeDay || (p?.ordered ?? 0) > 0)
@@ -69,18 +74,13 @@ export class ProductionService {
           orderedAfterCutoff: p?.afterCutoff ?? 0,
           bufferPcs: product.bufferPcs,
           bufferPct: product.bufferPct,
-          buffer: bufferFor(ordered, product.bufferPcs, product.bufferPct),
-          toBake: toBake(ordered, product.bufferPcs, product.bufferPct),
+          ...productionLine(ordered, product.bufferPcs, product.bufferPct, { open, onBakeDay }),
         };
       });
 
     return {
       date,
-      open: isOpenDay(
-        date,
-        settings.openDays,
-        closed.map((row) => fromDbDate(row.date)),
-      ),
+      open,
       locked: isPlanLocked(date, now, settings.cutoffTime),
       cutoffAt: cutoffAt.toISOString(),
       products: items,
