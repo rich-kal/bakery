@@ -1,4 +1,4 @@
-import { BadRequestException, ConflictException, Injectable, ServiceUnavailableException } from '@nestjs/common';
+import { Injectable } from '@nestjs/common';
 import { Clock } from '../common/clock.js';
 import {
   checkDayOrderable,
@@ -17,7 +17,8 @@ import {
   toDbDate,
 } from '../domain/time.js';
 import { PrismaService } from '../prisma/prisma.service.js';
-import type { AvailabilityDto, CatalogDto, DayUnavailableErrorDto } from './catalog.dto.js';
+import { BAKERY_NOT_CONFIGURED_MESSAGE, OrderError } from '../orders/order-error.js';
+import type { AvailabilityDto, CatalogDto } from './catalog.dto.js';
 import { orderedPieces } from '../common/ordered-pieces.js';
 
 /** Hláška pro zákazníka ke každému důvodu nedostupnosti. */
@@ -45,9 +46,9 @@ export class CatalogService {
     const to = toParam ? parseCalendarDate(toParam) : addDays(today, settings.daysAhead);
 
     const span = diffDays(to, from);
-    if (span < 0) throw new BadRequestException('Datum „from“ musí být nejpozději „to“.');
+    if (span < 0) throw new OrderError('VALIDATION_ERROR', 'Datum „from“ musí být nejpozději „to“.');
     if (span > settings.daysAhead) {
-      throw new BadRequestException(`Rozsah může mít nejvýš ${settings.daysAhead} dní po „from“.`);
+      throw new OrderError('VALIDATION_ERROR', `Rozsah může mít nejvýš ${settings.daysAhead} dní po „from“.`);
     }
 
     const closedDays = await this.closedDaysBetween(from, to);
@@ -62,7 +63,8 @@ export class CatalogService {
 
   /**
    * Výrobky, které se pečou v den `date` (aktivní, podle `bakeDays`, seřazené podle `sortOrder`),
-   * se zbývajícími kusy. Den, na který zákazník nemůže objednat, skončí 409 s důvodem.
+   * se zbývajícími kusy. Den, na který zákazník nemůže objednat, skončí 409 DAY_NOT_ORDERABLE
+   * s `details.reason`.
    */
   async catalog(dateParam: string): Promise<CatalogDto> {
     const now = this.clock.now();
@@ -72,13 +74,7 @@ export class CatalogService {
 
     const day = checkDayOrderable(date, settings, closedDays, now);
     if (!day.orderable) {
-      const body: DayUnavailableErrorDto = {
-        statusCode: 409,
-        error: 'Conflict',
-        message: DAY_UNAVAILABLE_MESSAGES[day.reason],
-        reason: day.reason,
-      };
-      throw new ConflictException(body);
+      throw new OrderError('DAY_NOT_ORDERABLE', DAY_UNAVAILABLE_MESSAGES[day.reason], { reason: day.reason });
     }
 
     const products = (
@@ -110,7 +106,7 @@ export class CatalogService {
       where: { id: 1 },
       select: { cutoffTime: true, daysAhead: true, openDays: true },
     });
-    if (!settings) throw new ServiceUnavailableException('Pekárna zatím nemá vyplněné nastavení.');
+    if (!settings) throw new OrderError('BAKERY_NOT_CONFIGURED', BAKERY_NOT_CONFIGURED_MESSAGE);
     return settings;
   }
 

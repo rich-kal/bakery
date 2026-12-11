@@ -3,6 +3,7 @@ import {
   type Actor,
   type CalendarDate,
   checkDayOrderable,
+  findPickupSlot,
   isDomainError,
   isProductAvailable,
   parseCalendarDate,
@@ -105,7 +106,7 @@ export function assertDayOrderable(
   now: Date,
   actor: Actor,
 ): void {
-  if (!settings.pickupSlots.includes(order.pickupSlot)) {
+  if (!findPickupSlot(settings.pickupSlots, order.pickupSlot)) {
     throw new OrderError('UNKNOWN_SLOT', 'Toto výdejní okno pekárna nenabízí.', { pickupSlot: order.pickupSlot });
   }
   const day = checkDayOrderable(order.pickupDate, settings.rules, settings.closedDays, now, actor);
