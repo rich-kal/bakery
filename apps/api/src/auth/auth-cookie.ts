@@ -6,8 +6,8 @@ export const AUTH_COOKIE = 'pekarna_session';
 
 /**
  * `httpOnly` (JS na stránce token nepřečte), `SameSite=Strict` (prohlížeč cookie nepošle
- * z cizího webu, viz CSRF v PR #31), `Path=/api` (statický web ji nedostává),
- * `Secure` mimo lokální vývoj.
+ * z cizího webu, viz CSRF v PR #45), `Path=/api` (statický web ji nedostává),
+ * `Secure` vždy, kromě výslovného vypnutí pro lokální vývoj a testy (`secureCookieFromEnv`).
  */
 export function authCookieOptions(secure: boolean): CookieOptions {
   return { httpOnly: true, secure, sameSite: 'strict', path: '/api', maxAge: SESSION_TTL_SECONDS * 1000 };

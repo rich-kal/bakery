@@ -9,7 +9,7 @@ export const AUTH_CONFIG = Symbol('AUTH_CONFIG');
 
 export interface AuthConfig {
   jwtSecret: string;
-  /** Cookie s příznakem `Secure` (všude mimo lokální vývoj a testy, tj. při NODE_ENV=production). */
+  /** Cookie s příznakem `Secure`: vždy, kromě výslovného vypnutí (viz `secureCookieFromEnv`). */
   secureCookie: boolean;
 }
 
@@ -25,5 +25,23 @@ export function loadAuthConfig(env: NodeJS.ProcessEnv = process.env): AuthConfig
       `JWT_SECRET chybí nebo je kratší než ${JWT_SECRET_MIN_LENGTH} znaků (vygeneruj např. \`openssl rand -hex 32\`).`,
     );
   }
-  return { jwtSecret, secureCookie: env['NODE_ENV'] === 'production' };
+  return { jwtSecret, secureCookie: secureCookieFromEnv(env) };
+}
+
+/** `NODE_ENV`, ve kterých se cookie posílá i přes http (lokální vývoj, testy). */
+const INSECURE_COOKIE_ENVS = new Set(['development', 'test']);
+
+/**
+ * `Secure` je výchozí. Vypne se jen výslovně: `COOKIE_SECURE=false`, nebo bez `COOKIE_SECURE`
+ * při `NODE_ENV` development/test. Chybějící nebo překlepnutý `NODE_ENV` na serveru tedy
+ * `Secure` nevypne. `COOKIE_SECURE` jiné než true/false = chyba startu.
+ */
+export function secureCookieFromEnv(env: NodeJS.ProcessEnv): boolean {
+  const explicit = env['COOKIE_SECURE'];
+  if (explicit !== undefined && explicit !== '') {
+    if (explicit === 'true') return true;
+    if (explicit === 'false') return false;
+    throw new Error(`Neplatný COOKIE_SECURE: ${explicit} (povoleno true nebo false).`);
+  }
+  return !INSECURE_COOKIE_ENVS.has(env['NODE_ENV'] ?? '');
 }

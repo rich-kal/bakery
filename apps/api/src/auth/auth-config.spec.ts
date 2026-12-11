@@ -19,8 +19,33 @@ describe('loadAuthConfig', () => {
     }
   });
 
-  it('32 znaků stačí; Secure cookie jen v produkci', () => {
-    expect(loadAuthConfig({ JWT_SECRET: secret })).toEqual({ jwtSecret: secret, secureCookie: false });
-    expect(loadAuthConfig({ JWT_SECRET: secret, NODE_ENV: 'production' }).secureCookie).toBe(true);
+  it('32 znaků stačí', () => {
+    expect(loadAuthConfig({ JWT_SECRET: secret, NODE_ENV: 'production' })).toEqual({
+      jwtSecret: secret,
+      secureCookie: true,
+    });
+  });
+
+  describe('Secure cookie', () => {
+    const secure = (env: NodeJS.ProcessEnv) => loadAuthConfig({ JWT_SECRET: secret, ...env }).secureCookie;
+
+    it('výchozí je Secure: produkce, chybějící i neznámý NODE_ENV', () => {
+      expect(secure({ NODE_ENV: 'production' })).toBe(true);
+      expect(secure({})).toBe(true);
+      expect(secure({ NODE_ENV: 'produciton' })).toBe(true);
+      expect(secure({ NODE_ENV: 'staging' })).toBe(true);
+    });
+
+    it('vypnutá jen výslovně: NODE_ENV development/test nebo COOKIE_SECURE=false', () => {
+      expect(secure({ NODE_ENV: 'development' })).toBe(false);
+      expect(secure({ NODE_ENV: 'test' })).toBe(false);
+      expect(secure({ NODE_ENV: 'production', COOKIE_SECURE: 'false' })).toBe(false);
+    });
+
+    it('COOKIE_SECURE=true má přednost i ve vývoji; jiná hodnota = chyba startu', () => {
+      expect(secure({ NODE_ENV: 'development', COOKIE_SECURE: 'true' })).toBe(true);
+      expect(secure({ NODE_ENV: 'development', COOKIE_SECURE: '' })).toBe(false);
+      expect(() => secure({ COOKIE_SECURE: 'ano' })).toThrow(/COOKIE_SECURE/);
+    });
   });
 });
