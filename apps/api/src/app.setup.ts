@@ -7,11 +7,20 @@ import { createOpenApiDocument } from './openapi/openapi.js';
 export const API_PREFIX = 'api';
 
 /**
+ * Komu věřit hlavičku `X-Forwarded-For`: jen proxy na loopbacku (Apache na stejném serveru).
+ * `req.ip` je pak skutečná IP klienta (podle toho počítá throttler), ale jen pokud požadavek
+ * přišel přes lokální proxy. Klient, který si `X-Forwarded-For` podvrhne, tím nic nezíská:
+ * Express bere adresu, kterou připsala až důvěryhodná proxy (první nedůvěryhodnou zprava).
+ */
+export const TRUST_PROXY = 'loopback';
+
+/**
  * Společné nastavení aplikace pro main.ts i testy, aby testy ověřovaly to, co běží v produkci:
  * prefix `/api`, validace, bezpečnostní hlavičky, CORS a OpenAPI dokumentace.
  */
 export function configureApp(app: INestApplication, config: Pick<AppConfig, 'corsOrigins'>): void {
   app.setGlobalPrefix(API_PREFIX);
+  app.getHttpAdapter().getInstance().set('trust proxy', TRUST_PROXY);
   app.useGlobalPipes(
     new ValidationPipe({
       whitelist: true,
