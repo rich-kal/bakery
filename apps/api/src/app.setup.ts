@@ -4,6 +4,7 @@ import { SwaggerModule } from '@nestjs/swagger';
 import cookieParser from 'cookie-parser';
 import helmet from 'helmet';
 import { jsonOnlyWrites } from './common/json-only.js';
+import { sameOriginWrites } from './common/same-origin-writes.js';
 import type { AppConfig } from './config.js';
 import { createOpenApiDocument } from './openapi/openapi.js';
 
@@ -43,6 +44,8 @@ export function configureApp(app: INestApplication, config: Pick<AppConfig, 'cor
   app.use(helmet());
   // Zápisy s jiným Content-Type než JSON → 415 (za helmetem, aby i tahle odpověď měla jeho hlavičky).
   app.use(jsonOnlyWrites);
+  // CSRF: zápisy z prohlížeče jen z vlastního webu (Sec-Fetch-Site / Origin), i bez těla → jinak 403.
+  app.use(sameOriginWrites(config.corsOrigins));
   // Čte přihlašovací cookie (`req.cookies`) pro AuthGuard; cookie nejsou podepsané, token je JWT.
   app.use(cookieParser());
   // Jen vlastní domény z CORS_ORIGINS; prázdný seznam = žádné cross-origin požadavky.
