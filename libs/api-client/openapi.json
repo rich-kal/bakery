@@ -48,6 +48,107 @@
         ]
       }
     },
+    "/api/public/availability": {
+      "get": {
+        "operationId": "getAvailability",
+        "parameters": [
+          {
+            "name": "from",
+            "required": false,
+            "in": "query",
+            "description": "První den (včetně). Výchozí: zítra (Europe/Prague).",
+            "schema": {
+              "format": "date",
+              "example": "2026-12-12",
+              "type": "string"
+            }
+          },
+          {
+            "name": "to",
+            "required": false,
+            "in": "query",
+            "description": "Poslední den (včetně). Výchozí: dnes + daysAhead. Rozsah nejvýš daysAhead dní po `from`.",
+            "schema": {
+              "format": "date",
+              "example": "2026-12-12",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AvailabilityDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Neplatné datum nebo rozsah (from > to, víc než daysAhead dní)."
+          },
+          "503": {
+            "description": "Pekárna nemá vyplněné nastavení."
+          }
+        },
+        "summary": "Dny, na které jde objednat (otevírací dny, zavřené dny, uzávěrka, max. daysAhead dopředu).",
+        "tags": [
+          "public"
+        ]
+      }
+    },
+    "/api/public/catalog": {
+      "get": {
+        "operationId": "getCatalog",
+        "parameters": [
+          {
+            "name": "date",
+            "required": true,
+            "in": "query",
+            "description": "Den vyzvednutí (Europe/Prague).",
+            "schema": {
+              "format": "date",
+              "example": "2026-12-12",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CatalogDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Chybí nebo je neplatné datum (YYYY-MM-DD)."
+          },
+          "409": {
+            "description": "Na tento den nejde objednat.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DayUnavailableErrorDto"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Pekárna nemá vyplněné nastavení."
+          }
+        },
+        "summary": "Výrobky, které se v daný den pečou, s cenou a zbývajícími kusy.",
+        "tags": [
+          "public"
+        ]
+      }
+    },
     "/api/public/orders": {
       "post": {
         "operationId": "createPublicOrder",
@@ -161,6 +262,165 @@
         },
         "required": [
           "status"
+        ]
+      },
+      "DayAvailabilityDto": {
+        "type": "object",
+        "properties": {
+          "date": {
+            "type": "string",
+            "format": "date",
+            "example": "2026-12-12"
+          },
+          "orderable": {
+            "type": "boolean",
+            "description": "Jde na tento den objednat?"
+          },
+          "reason": {
+            "type": "string",
+            "enum": [
+              "TOO_EARLY",
+              "TOO_FAR_AHEAD",
+              "NOT_OPEN_WEEKDAY",
+              "CLOSED_DAY",
+              "AFTER_CUTOFF"
+            ],
+            "description": "Proč den nejde objednat: TOO_EARLY (dnes nebo minulost), TOO_FAR_AHEAD (dál než daysAhead), NOT_OPEN_WEEKDAY (v tento den v týdnu je zavřeno), CLOSED_DAY (svátek, dovolená), AFTER_CUTOFF (uplynula uzávěrka D-1).",
+            "nullable": true
+          }
+        },
+        "required": [
+          "date",
+          "orderable",
+          "reason"
+        ]
+      },
+      "AvailabilityDto": {
+        "type": "object",
+        "properties": {
+          "from": {
+            "type": "string",
+            "format": "date",
+            "example": "2026-12-12"
+          },
+          "to": {
+            "type": "string",
+            "format": "date",
+            "example": "2026-12-12"
+          },
+          "days": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DayAvailabilityDto"
+            }
+          }
+        },
+        "required": [
+          "from",
+          "to",
+          "days"
+        ]
+      },
+      "CatalogProductDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string",
+            "example": "Chléb kmínový 1 kg"
+          },
+          "description": {
+            "type": "string",
+            "nullable": true
+          },
+          "priceHalere": {
+            "type": "number",
+            "description": "Cena za jednotku v haléřích.",
+            "example": 4900
+          },
+          "unit": {
+            "type": "string",
+            "example": "ks"
+          },
+          "remaining": {
+            "type": "number",
+            "nullable": true,
+            "description": "Kolik kusů na den ještě zbývá; null = výrobek nemá denní limit.",
+            "example": 12
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "description",
+          "priceHalere",
+          "unit",
+          "remaining"
+        ]
+      },
+      "CatalogDto": {
+        "type": "object",
+        "properties": {
+          "date": {
+            "type": "string",
+            "format": "date",
+            "example": "2026-12-12"
+          },
+          "products": {
+            "description": "Výrobky, které se ten den pečou, podle sortOrder.",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CatalogProductDto"
+            }
+          }
+        },
+        "required": [
+          "date",
+          "products"
+        ]
+      },
+      "DayUnavailableReason": {
+        "type": "string",
+        "enum": [
+          "TOO_EARLY",
+          "TOO_FAR_AHEAD",
+          "NOT_OPEN_WEEKDAY",
+          "CLOSED_DAY",
+          "AFTER_CUTOFF"
+        ],
+        "description": "Proč den nejde objednat: TOO_EARLY (dnes nebo minulost), TOO_FAR_AHEAD (dál než daysAhead), NOT_OPEN_WEEKDAY (v tento den v týdnu je zavřeno), CLOSED_DAY (svátek, dovolená), AFTER_CUTOFF (uplynula uzávěrka D-1)."
+      },
+      "DayUnavailableErrorDto": {
+        "type": "object",
+        "properties": {
+          "statusCode": {
+            "type": "number",
+            "example": 409
+          },
+          "error": {
+            "type": "string",
+            "example": "Conflict"
+          },
+          "message": {
+            "type": "string",
+            "example": "Na tento den už nelze objednat, uzávěrka proběhla."
+          },
+          "reason": {
+            "description": "Proč den nejde objednat: TOO_EARLY (dnes nebo minulost), TOO_FAR_AHEAD (dál než daysAhead), NOT_OPEN_WEEKDAY (v tento den v týdnu je zavřeno), CLOSED_DAY (svátek, dovolená), AFTER_CUTOFF (uplynula uzávěrka D-1).",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/DayUnavailableReason"
+              }
+            ]
+          }
+        },
+        "required": [
+          "statusCode",
+          "error",
+          "message",
+          "reason"
         ]
       },
       "OrderItemInputDto": {

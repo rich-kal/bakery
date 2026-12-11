@@ -7,7 +7,13 @@ export { RequestBuilder } from './request-builder';
 export type { StrictHttpResponse } from './strict-http-response';
 
 
+export type { AvailabilityDto } from './models/availability-dto';
+export type { CatalogDto } from './models/catalog-dto';
+export type { CatalogProductDto } from './models/catalog-product-dto';
 export type { CreatePublicOrderDto } from './models/create-public-order-dto';
+export type { DayAvailabilityDto } from './models/day-availability-dto';
+export type { DayUnavailableErrorDto } from './models/day-unavailable-error-dto';
+export type { DayUnavailableReason } from './models/day-unavailable-reason';
 export type { HealthDto } from './models/health-dto';
 export type { HealthStatus } from './models/health-status';
 export type { OrderCreatedDto } from './models/order-created-dto';
@@ -25,5 +31,9 @@ export type { GetHealth$Params as GetHealth$Params } from './fn/health/get-healt
 export { getHealth as getHealth } from './fn/health/get-health';
 export type { GetReady$Params as GetReady$Params } from './fn/health/get-ready';
 export { getReady as getReady } from './fn/health/get-ready';
+export type { GetAvailability$Params as GetAvailability$Params } from './fn/public/get-availability';
+export { getAvailability as getAvailability } from './fn/public/get-availability';
+export type { GetCatalog$Params as GetCatalog$Params } from './fn/public/get-catalog';
+export { getCatalog as getCatalog } from './fn/public/get-catalog';
 export type { CreatePublicOrder$Params as CreatePublicOrder$Params } from './fn/public/create-public-order';
 export { createPublicOrder as createPublicOrder } from './fn/public/create-public-order';

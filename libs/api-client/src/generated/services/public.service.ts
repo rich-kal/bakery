@@ -10,14 +10,90 @@ import { BaseService } from '../base-service';
 import { ApiConfiguration } from '../api-configuration';
 import { StrictHttpResponse } from '../strict-http-response';
 
+import { AvailabilityDto } from '../models/availability-dto';
+import { CatalogDto } from '../models/catalog-dto';
 import { createPublicOrder } from '../fn/public/create-public-order';
 import { CreatePublicOrder$Params } from '../fn/public/create-public-order';
+import { getAvailability } from '../fn/public/get-availability';
+import { GetAvailability$Params } from '../fn/public/get-availability';
+import { getCatalog } from '../fn/public/get-catalog';
+import { GetCatalog$Params } from '../fn/public/get-catalog';
 import { OrderCreatedDto } from '../models/order-created-dto';
 
 @Injectable({ providedIn: 'root' })
 export class PublicService extends BaseService {
   constructor(config: ApiConfiguration, http: HttpClient) {
     super(config, http);
+  }
+
+  /** Path part for operation `getAvailability()` */
+  static readonly GetAvailabilityPath = '/api/public/availability';
+
+  /**
+   * Dny, na které jde objednat (otevírací dny, zavřené dny, uzávěrka, max. daysAhead dopředu).
+   *
+   *
+   *
+   * This method provides access to the full `HttpResponse`, allowing access to response headers.
+   * To access only the response body, use `getAvailability()` instead.
+   *
+   * This method doesn't expect any request body.
+   */
+  getAvailability$Response(params?: GetAvailability$Params, context?: HttpContext): Observable<StrictHttpResponse<AvailabilityDto>> {
+    const obs = getAvailability(this.http, this.rootUrl, params, context);
+    return obs;
+  }
+
+  /**
+   * Dny, na které jde objednat (otevírací dny, zavřené dny, uzávěrka, max. daysAhead dopředu).
+   *
+   *
+   *
+   * This method provides access only to the response body.
+   * To access the full response (for headers, for example), `getAvailability$Response()` instead.
+   *
+   * This method doesn't expect any request body.
+   */
+  getAvailability(params?: GetAvailability$Params, context?: HttpContext): Observable<AvailabilityDto> {
+    const resp = this.getAvailability$Response(params, context);
+    return resp.pipe(
+      map((r: StrictHttpResponse<AvailabilityDto>): AvailabilityDto => r.body)
+    );
+  }
+
+  /** Path part for operation `getCatalog()` */
+  static readonly GetCatalogPath = '/api/public/catalog';
+
+  /**
+   * Výrobky, které se v daný den pečou, s cenou a zbývajícími kusy.
+   *
+   *
+   *
+   * This method provides access to the full `HttpResponse`, allowing access to response headers.
+   * To access only the response body, use `getCatalog()` instead.
+   *
+   * This method doesn't expect any request body.
+   */
+  getCatalog$Response(params: GetCatalog$Params, context?: HttpContext): Observable<StrictHttpResponse<CatalogDto>> {
+    const obs = getCatalog(this.http, this.rootUrl, params, context);
+    return obs;
+  }
+
+  /**
+   * Výrobky, které se v daný den pečou, s cenou a zbývajícími kusy.
+   *
+   *
+   *
+   * This method provides access only to the response body.
+   * To access the full response (for headers, for example), `getCatalog$Response()` instead.
+   *
+   * This method doesn't expect any request body.
+   */
+  getCatalog(params: GetCatalog$Params, context?: HttpContext): Observable<CatalogDto> {
+    const resp = this.getCatalog$Response(params, context);
+    return resp.pipe(
+      map((r: StrictHttpResponse<CatalogDto>): CatalogDto => r.body)
+    );
   }
 
   /** Path part for operation `createPublicOrder()` */

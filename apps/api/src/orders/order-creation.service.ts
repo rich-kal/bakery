@@ -1,11 +1,12 @@
 import { Injectable } from '@nestjs/common';
 import { Clock } from '../common/clock.js';
 import { type Halere, lineTotal, sumHalere } from '../common/money.js';
+import { orderedPieces } from '../common/ordered-pieces.js';
 import { type Actor, assertCapacity, type CalendarDate, isDomainError, toDbDate } from '../domain/index.js';
 import { Prisma } from '../generated/prisma/client.js';
 import type { OrderSource, OrderStatus } from '../generated/prisma/enums.js';
 import { PrismaService } from '../prisma/prisma.service.js';
-import { lockCapacity, orderedPiecesInTx } from './capacity-lock.js';
+import { lockCapacity } from './capacity-lock.js';
 import { OrderError } from './order-error.js';
 import { assertDayOrderable, assertProductsAvailable, type NewOrder, prepareOrder } from './order-input.js';
 import { OrderSecrets } from './order-secrets.js';
@@ -100,7 +101,7 @@ export class OrderCreationService {
     const byId = assertProductsAvailable(productIds, products, order.pickupDate);
 
     // 3) Součet NEW + PICKED_UP a kontrola limitu.
-    const ordered = await orderedPiecesInTx(tx, order.pickupDate, productIds);
+    const ordered = await orderedPieces(tx, order.pickupDate, productIds);
     for (const item of order.items) {
       const product = byId.get(item.productId)!;
       try {
