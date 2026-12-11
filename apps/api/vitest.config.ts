@@ -8,5 +8,13 @@ export default defineConfig({
     include: ['src/**/*.spec.ts', 'test/**/*.spec.ts'],
     environment: 'node',
     env: { TZ: 'Europe/Prague' },
+    coverage: {
+      provider: 'v8',
+      include: ['src/**/*.ts'],
+      exclude: ['src/**/*.spec.ts', 'src/generated/**'],
+      reporter: [['text', { skipFull: false }], 'text-summary'],
+      // Doménová pravidla (CLAUDE.md, sekce 4) musí být pokrytá testy téměř celá.
+      thresholds: { 'src/domain/**': { lines: 95 } },
+    },
   },
 });
