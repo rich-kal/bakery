@@ -1,4 +1,4 @@
-import { Controller, Get, Query } from '@nestjs/common';
+import { Controller, Get, Query, UseFilters } from '@nestjs/common';
 import {
   ApiBadRequestResponse,
   ApiConflictResponse,
@@ -8,19 +8,16 @@ import {
   ApiTags,
 } from '@nestjs/swagger';
 import { Public } from '../auth/decorators.js';
-import {
-  AvailabilityDto,
-  AvailabilityQueryDto,
-  CatalogDto,
-  CatalogQueryDto,
-  DayUnavailableErrorDto,
-} from './catalog.dto.js';
+import { OrderErrorDto } from '../orders/dto/order-created.dto.js';
+import { OrderErrorFilter } from '../orders/order-error.filter.js';
+import { AvailabilityDto, AvailabilityQueryDto, CatalogDto, CatalogQueryDto } from './catalog.dto.js';
 import { CatalogService } from './catalog.service.js';
 
-/** Veřejná (nepřihlášená) část: co a kdy si zákazník může objednat. */
+/** Veřejná (nepřihlášená) část: co a kdy si zákazník může objednat. Chyby jako `OrderErrorDto`. */
 @ApiTags('public')
 @Public()
 @Controller('public')
+@UseFilters(OrderErrorFilter)
 export class CatalogController {
   constructor(private readonly catalog: CatalogService) {}
 
@@ -30,8 +27,14 @@ export class CatalogController {
     summary: 'Dny, na které jde objednat (otevírací dny, zavřené dny, uzávěrka, max. daysAhead dopředu).',
   })
   @ApiOkResponse({ type: AvailabilityDto })
-  @ApiBadRequestResponse({ description: 'Neplatné datum nebo rozsah (from > to, víc než daysAhead dní).' })
-  @ApiServiceUnavailableResponse({ description: 'Pekárna nemá vyplněné nastavení.' })
+  @ApiBadRequestResponse({
+    type: OrderErrorDto,
+    description: 'Neplatné datum nebo rozsah (from > to, víc než daysAhead dní): VALIDATION_ERROR.',
+  })
+  @ApiServiceUnavailableResponse({
+    type: OrderErrorDto,
+    description: 'Pekárna nemá nastavení (BAKERY_NOT_CONFIGURED).',
+  })
   availability(@Query() query: AvailabilityQueryDto): Promise<AvailabilityDto> {
     return this.catalog.availability(query.from, query.to);
   }
@@ -42,9 +45,18 @@ export class CatalogController {
     summary: 'Výrobky, které se v daný den pečou, s cenou a zbývajícími kusy.',
   })
   @ApiOkResponse({ type: CatalogDto })
-  @ApiBadRequestResponse({ description: 'Chybí nebo je neplatné datum (YYYY-MM-DD).' })
-  @ApiConflictResponse({ type: DayUnavailableErrorDto, description: 'Na tento den nejde objednat.' })
-  @ApiServiceUnavailableResponse({ description: 'Pekárna nemá vyplněné nastavení.' })
+  @ApiBadRequestResponse({
+    type: OrderErrorDto,
+    description: 'Chybí nebo je neplatné datum (YYYY-MM-DD): VALIDATION_ERROR.',
+  })
+  @ApiConflictResponse({
+    type: OrderErrorDto,
+    description: 'Na tento den nejde objednat: DAY_NOT_ORDERABLE, důvod v details.reason (DayUnavailableReason).',
+  })
+  @ApiServiceUnavailableResponse({
+    type: OrderErrorDto,
+    description: 'Pekárna nemá nastavení (BAKERY_NOT_CONFIGURED).',
+  })
   catalogForDay(@Query() query: CatalogQueryDto): Promise<CatalogDto> {
     return this.catalog.catalog(query.date);
   }

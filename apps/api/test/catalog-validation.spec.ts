@@ -40,13 +40,14 @@ describe('veřejné API katalogu: validace vstupu', () => {
     '/api/public/catalog?date=2030-01-10&foo=1',
     '/api/public/availability?from=2030-13-01',
     '/api/public/availability?to=zitra',
-  ])('%s → 400', async (url) => {
-    await get(url).expect(400);
+  ])('%s → 400 VALIDATION_ERROR', async (url) => {
+    const res = await get(url).expect(400);
+    expect(res.body).toMatchObject({ statusCode: 400, code: 'VALIDATION_ERROR', message: expect.any(String) });
   });
 
   it('availability: from po to → 400', async () => {
     const res = await get('/api/public/availability?from=2030-01-12&to=2030-01-11').expect(400);
-    expect(res.body.message).toContain('from');
+    expect(res.body).toMatchObject({ code: 'VALIDATION_ERROR', message: expect.stringContaining('from') });
   });
 
   it('availability: rozsah delší než daysAhead → 400', async () => {
@@ -61,10 +62,14 @@ describe('veřejné API katalogu: validace vstupu', () => {
     expect(res.body.days).toHaveLength(7);
   });
 
-  it('bez nastavení pekárny → 503', async () => {
-    prisma.settings.findUnique.mockResolvedValueOnce(null);
-    await get('/api/public/availability').expect(503);
-  });
+  it.each(['/api/public/availability', '/api/public/catalog?date=2030-01-10'])(
+    '%s bez nastavení pekárny → 503 BAKERY_NOT_CONFIGURED (stejný tvar jako objednávka)',
+    async (url) => {
+      prisma.settings.findUnique.mockResolvedValueOnce(null);
+      const res = await get(url).expect(503);
+      expect(res.body).toEqual({ statusCode: 503, code: 'BAKERY_NOT_CONFIGURED', message: expect.any(String) });
+    },
+  );
 
   it('Swagger: pojmenované operace a typované odpovědi bez interních polí výrobku', async () => {
     const doc = (await get('/api/docs-json').expect(200)).body;
@@ -72,7 +77,7 @@ describe('veřejné API katalogu: validace vstupu', () => {
     expect(doc.paths['/api/public/availability'].get.operationId).toBe('getAvailability');
     expect(doc.paths['/api/public/catalog'].get.operationId).toBe('getCatalog');
     expect(doc.paths['/api/public/catalog'].get.responses['409'].content['application/json'].schema).toEqual({
-      $ref: '#/components/schemas/DayUnavailableErrorDto',
+      $ref: '#/components/schemas/OrderErrorDto',
     });
     expect(Object.keys(doc.components.schemas.CatalogProductDto.properties).sort()).toEqual([
       'description',

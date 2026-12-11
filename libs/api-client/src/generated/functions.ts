@@ -15,5 +15,7 @@ export type { GetAvailability$Params as GetAvailability$Params } from './fn/publ
 export { getAvailability as getAvailability } from './fn/public/get-availability';
 export type { GetCatalog$Params as GetCatalog$Params } from './fn/public/get-catalog';
 export { getCatalog as getCatalog } from './fn/public/get-catalog';
+export type { GetBakeryInfo$Params as GetBakeryInfo$Params } from './fn/public/get-bakery-info';
+export { getBakeryInfo as getBakeryInfo } from './fn/public/get-bakery-info';
 export type { CreatePublicOrder$Params as CreatePublicOrder$Params } from './fn/public/create-public-order';
 export { createPublicOrder as createPublicOrder } from './fn/public/create-public-order';

@@ -51,6 +51,12 @@ describe('veřejné a neveřejné endpointy (bez cookie)', () => {
     expect(res.body.code).toBe('VALIDATION_ERROR');
   });
 
+  it('GET /api/public/bakery bez cookie projde guardem (ne 401)', async () => {
+    const res = await request(server()).get('/api/public/bakery');
+    expect(res.status).not.toBe(401);
+    expect(res.body?.code).not.toBe('UNAUTHENTICATED');
+  });
+
   it('katalog a dostupnost bez cookie dojdou až na validaci (400, ne 401)', async () => {
     await request(server()).get('/api/public/catalog').expect(400);
     await request(server()).get('/api/public/availability?from=nesmysl').expect(400);
@@ -76,6 +82,8 @@ describe('veřejné a neveřejné endpointy (bez cookie)', () => {
         .expect(415);
       expect(res.body).toMatchObject({ statusCode: 415, code: 'UNSUPPORTED_MEDIA_TYPE' });
       expect(findUnique).not.toHaveBeenCalled();
+      // Odpověď 415 vzniká až za helmetem, má jeho hlavičky.
+      expect(res.headers['x-content-type-options']).toBe('nosniff');
       expect(res.headers['set-cookie']).toBeUndefined();
     });
 

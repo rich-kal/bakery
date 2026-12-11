@@ -54,7 +54,10 @@ export class OrderCreatedDto {
   totalHalere!: number;
 }
 
-/** Tělo každé chybové odpovědi objednávky (400/409/429/500/503) s kódem z `OrderErrorCode`. */
+/**
+ * Tělo každé chybové odpovědi veřejného API (objednávka, katalog, dostupnost, informace o pekárně;
+ * 400/409/429/500/503) s kódem z `OrderErrorCode`.
+ */
 export class OrderErrorDto {
   @ApiProperty({ example: 409 })
   statusCode!: number;

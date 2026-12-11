@@ -115,3 +115,7 @@ git add libs/api-client && git commit
 - Tailwind CSS 4. Design tokeny (barvy, písmo, dotykový cíl 44 px) jsou na jednom místě v [`apps/web/src/styles.css`](apps/web/src/styles.css) (`@theme`).
 - Přístupnost: `lang="cs"`, základní písmo 16 px (zákaznická část 18 px), kontrast textu ≥ 4.5:1, viditelný focus.
 - Testy: Vitest přes `ng test` (jsdom, bez prohlížeče). ESLint s `angular-eslint` včetně pravidel přístupnosti šablon ([`apps/web/eslint.config.mjs`](apps/web/eslint.config.mjs)).
+
+## Nasazení
+
+Vlastní server bez Dockeru: API pod pm2 na `127.0.0.1:3200`, web jako statický build za Apache vhostem, PostgreSQL 17 (podrobně `CLAUDE.md`, sekce 9). Co má připravit správce serveru (DNS, vhost, databáze, zálohy), je v [`docs/ops/zadani-pro-admina.md`](docs/ops/zadani-pro-admina.md).

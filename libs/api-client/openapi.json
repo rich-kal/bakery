@@ -201,10 +201,24 @@
             }
           },
           "400": {
-            "description": "Neplatné datum nebo rozsah (from > to, víc než daysAhead dní)."
+            "description": "Neplatné datum nebo rozsah (from > to, víc než daysAhead dní): VALIDATION_ERROR.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrderErrorDto"
+                }
+              }
+            }
           },
           "503": {
-            "description": "Pekárna nemá vyplněné nastavení."
+            "description": "Pekárna nemá nastavení (BAKERY_NOT_CONFIGURED).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrderErrorDto"
+                }
+              }
+            }
           }
         },
         "summary": "Dny, na které jde objednat (otevírací dny, zavřené dny, uzávěrka, max. daysAhead dopředu).",
@@ -241,23 +255,69 @@
             }
           },
           "400": {
-            "description": "Chybí nebo je neplatné datum (YYYY-MM-DD)."
-          },
-          "409": {
-            "description": "Na tento den nejde objednat.",
+            "description": "Chybí nebo je neplatné datum (YYYY-MM-DD): VALIDATION_ERROR.",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/DayUnavailableErrorDto"
+                  "$ref": "#/components/schemas/OrderErrorDto"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Na tento den nejde objednat: DAY_NOT_ORDERABLE, důvod v details.reason (DayUnavailableReason).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrderErrorDto"
                 }
               }
             }
           },
           "503": {
-            "description": "Pekárna nemá vyplněné nastavení."
+            "description": "Pekárna nemá nastavení (BAKERY_NOT_CONFIGURED).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrderErrorDto"
+                }
+              }
+            }
           }
         },
         "summary": "Výrobky, které se v daný den pečou, s cenou a zbývajícími kusy.",
+        "tags": [
+          "public"
+        ]
+      }
+    },
+    "/api/public/bakery": {
+      "get": {
+        "operationId": "getBakeryInfo",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BakeryInfoDto"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Pekárna nemá nastavení (BAKERY_NOT_CONFIGURED).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrderErrorDto"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Kontakt na pekárnu, výdejní okna a pravidla objednávání (uzávěrka, dny dopředu).",
         "tags": [
           "public"
         ]
@@ -543,6 +603,58 @@
           "days"
         ]
       },
+      "OrderErrorCode": {
+        "type": "string",
+        "enum": [
+          "INVALID_PHONE",
+          "INVALID_DATE",
+          "DUPLICATE_PRODUCT",
+          "INVALID_QUANTITY",
+          "NO_ITEMS",
+          "UNKNOWN_SLOT",
+          "DAY_NOT_ORDERABLE",
+          "PRODUCT_NOT_AVAILABLE",
+          "CAPACITY_EXCEEDED",
+          "VALIDATION_ERROR",
+          "TOO_MANY_REQUESTS",
+          "BAKERY_NOT_CONFIGURED",
+          "TEMPORARILY_UNAVAILABLE",
+          "INTERNAL_ERROR"
+        ],
+        "description": "400: VALIDATION_ERROR (DTO, details.messages), INVALID_PHONE, INVALID_DATE, DUPLICATE_PRODUCT, UNKNOWN_SLOT (INVALID_QUANTITY, NO_ITEMS jen mimo web). 409: DAY_NOT_ORDERABLE (details.reason), PRODUCT_NOT_AVAILABLE (details.productId), CAPACITY_EXCEEDED (details.productId, productName, remaining, requested). 429: TOO_MANY_REQUESTS. 503: BAKERY_NOT_CONFIGURED, TEMPORARILY_UNAVAILABLE. 500: INTERNAL_ERROR."
+      },
+      "OrderErrorDto": {
+        "type": "object",
+        "properties": {
+          "statusCode": {
+            "type": "number",
+            "example": 409
+          },
+          "code": {
+            "example": "CAPACITY_EXCEEDED",
+            "description": "400: VALIDATION_ERROR (DTO, details.messages), INVALID_PHONE, INVALID_DATE, DUPLICATE_PRODUCT, UNKNOWN_SLOT (INVALID_QUANTITY, NO_ITEMS jen mimo web). 409: DAY_NOT_ORDERABLE (details.reason), PRODUCT_NOT_AVAILABLE (details.productId), CAPACITY_EXCEEDED (details.productId, productName, remaining, requested). 429: TOO_MANY_REQUESTS. 503: BAKERY_NOT_CONFIGURED, TEMPORARILY_UNAVAILABLE. 500: INTERNAL_ERROR.",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/OrderErrorCode"
+              }
+            ]
+          },
+          "message": {
+            "type": "string",
+            "example": "Rohlík: zbývá jen 3 ks."
+          },
+          "details": {
+            "type": "object",
+            "additionalProperties": true,
+            "description": "Upřesnění, např. { productId, productName, remaining, requested } nebo { reason }."
+          }
+        },
+        "required": [
+          "statusCode",
+          "code",
+          "message"
+        ]
+      },
       "CatalogProductDto": {
         "type": "object",
         "properties": {
@@ -603,46 +715,87 @@
           "products"
         ]
       },
-      "DayUnavailableReason": {
-        "type": "string",
-        "enum": [
-          "TOO_EARLY",
-          "TOO_FAR_AHEAD",
-          "NOT_OPEN_WEEKDAY",
-          "CLOSED_DAY",
-          "AFTER_CUTOFF"
-        ],
-        "description": "Proč den nejde objednat: TOO_EARLY (dnes nebo minulost), TOO_FAR_AHEAD (dál než daysAhead), NOT_OPEN_WEEKDAY (v tento den v týdnu je zavřeno), CLOSED_DAY (svátek, dovolená), AFTER_CUTOFF (uplynula uzávěrka D-1)."
-      },
-      "DayUnavailableErrorDto": {
+      "PickupSlotDto": {
         "type": "object",
         "properties": {
-          "statusCode": {
-            "type": "number",
-            "example": 409
-          },
-          "error": {
+          "id": {
             "type": "string",
-            "example": "Conflict"
+            "description": "Stabilní identifikátor okna; formulář ho posílá jako `pickupSlot` v `createPublicOrder`.",
+            "example": "06:30-09:00"
           },
-          "message": {
+          "from": {
             "type": "string",
-            "example": "Na tento den už nelze objednat, uzávěrka proběhla."
+            "pattern": "^\\d{2}:\\d{2}$",
+            "description": "Začátek (Europe/Prague).",
+            "example": "06:30"
           },
-          "reason": {
-            "description": "Proč den nejde objednat: TOO_EARLY (dnes nebo minulost), TOO_FAR_AHEAD (dál než daysAhead), NOT_OPEN_WEEKDAY (v tento den v týdnu je zavřeno), CLOSED_DAY (svátek, dovolená), AFTER_CUTOFF (uplynula uzávěrka D-1).",
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/DayUnavailableReason"
-              }
-            ]
+          "to": {
+            "type": "string",
+            "pattern": "^\\d{2}:\\d{2}$",
+            "description": "Konec (Europe/Prague).",
+            "example": "09:00"
+          },
+          "label": {
+            "type": "string",
+            "description": "Popisek pro zákazníka.",
+            "example": "6:30–9:00"
           }
         },
         "required": [
-          "statusCode",
-          "error",
-          "message",
-          "reason"
+          "id",
+          "from",
+          "to",
+          "label"
+        ]
+      },
+      "BakeryInfoDto": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "example": "Pekárna U Lípy"
+          },
+          "phone": {
+            "type": "string",
+            "example": "+420 777 123 456"
+          },
+          "address": {
+            "type": "string",
+            "example": "Hlavní 12, Praha"
+          },
+          "pickupSlots": {
+            "description": "Výdejní okna seřazená podle začátku.",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PickupSlotDto"
+            }
+          },
+          "cutoffTime": {
+            "type": "string",
+            "pattern": "^\\d{2}:\\d{2}$",
+            "description": "Uzávěrka: na den D se objednává do D-1 v tento čas (Europe/Prague).",
+            "example": "14:00"
+          },
+          "daysAhead": {
+            "type": "number",
+            "description": "Kolik dní dopředu lze objednat.",
+            "example": 7
+          },
+          "closingTime": {
+            "type": "string",
+            "pattern": "^\\d{2}:\\d{2}$",
+            "description": "Zavírací doba (Europe/Prague).",
+            "example": "17:00"
+          }
+        },
+        "required": [
+          "name",
+          "phone",
+          "address",
+          "pickupSlots",
+          "cutoffTime",
+          "daysAhead",
+          "closingTime"
         ]
       },
       "OrderItemInputDto": {
@@ -845,58 +998,6 @@
           "source",
           "items",
           "totalHalere"
-        ]
-      },
-      "OrderErrorCode": {
-        "type": "string",
-        "enum": [
-          "INVALID_PHONE",
-          "INVALID_DATE",
-          "DUPLICATE_PRODUCT",
-          "INVALID_QUANTITY",
-          "NO_ITEMS",
-          "UNKNOWN_SLOT",
-          "DAY_NOT_ORDERABLE",
-          "PRODUCT_NOT_AVAILABLE",
-          "CAPACITY_EXCEEDED",
-          "VALIDATION_ERROR",
-          "TOO_MANY_REQUESTS",
-          "BAKERY_NOT_CONFIGURED",
-          "TEMPORARILY_UNAVAILABLE",
-          "INTERNAL_ERROR"
-        ],
-        "description": "400: VALIDATION_ERROR (DTO, details.messages), INVALID_PHONE, INVALID_DATE, DUPLICATE_PRODUCT, UNKNOWN_SLOT (INVALID_QUANTITY, NO_ITEMS jen mimo web). 409: DAY_NOT_ORDERABLE (details.reason), PRODUCT_NOT_AVAILABLE (details.productId), CAPACITY_EXCEEDED (details.productId, productName, remaining, requested). 429: TOO_MANY_REQUESTS. 503: BAKERY_NOT_CONFIGURED, TEMPORARILY_UNAVAILABLE. 500: INTERNAL_ERROR."
-      },
-      "OrderErrorDto": {
-        "type": "object",
-        "properties": {
-          "statusCode": {
-            "type": "number",
-            "example": 409
-          },
-          "code": {
-            "example": "CAPACITY_EXCEEDED",
-            "description": "400: VALIDATION_ERROR (DTO, details.messages), INVALID_PHONE, INVALID_DATE, DUPLICATE_PRODUCT, UNKNOWN_SLOT (INVALID_QUANTITY, NO_ITEMS jen mimo web). 409: DAY_NOT_ORDERABLE (details.reason), PRODUCT_NOT_AVAILABLE (details.productId), CAPACITY_EXCEEDED (details.productId, productName, remaining, requested). 429: TOO_MANY_REQUESTS. 503: BAKERY_NOT_CONFIGURED, TEMPORARILY_UNAVAILABLE. 500: INTERNAL_ERROR.",
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/OrderErrorCode"
-              }
-            ]
-          },
-          "message": {
-            "type": "string",
-            "example": "Rohlík: zbývá jen 3 ks."
-          },
-          "details": {
-            "type": "object",
-            "additionalProperties": true,
-            "description": "Upřesnění, např. { productId, productName, remaining, requested } nebo { reason }."
-          }
-        },
-        "required": [
-          "statusCode",
-          "code",
-          "message"
         ]
       }
     }

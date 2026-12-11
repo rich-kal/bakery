@@ -3,6 +3,7 @@ import { ThrottlerModule } from '@nestjs/throttler';
 import { LoggerModule } from 'nestjs-pino';
 import type { DestinationStream } from 'pino';
 import { AuthModule } from './auth/auth.module.js';
+import { BakeryModule } from './bakery/bakery.module.js';
 import { CatalogModule } from './catalog/catalog.module.js';
 import { ClockModule } from './common/clock.js';
 import { loadConfig } from './config.js';
@@ -28,6 +29,7 @@ export class AppModule {
         ClockModule,
         AuthModule,
         CatalogModule,
+        BakeryModule,
         OrdersModule,
       ],
       controllers: [HealthController],

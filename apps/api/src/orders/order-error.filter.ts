@@ -18,7 +18,7 @@ export function isTransientDbError(error: unknown): boolean {
   return error instanceof Prisma.PrismaClientKnownRequestError && TRANSIENT_PRISMA_CODES.has(error.code);
 }
 
-/** Tělo chybové odpovědi (OpenAPI `OrderErrorDto`). */
+/** Tělo chybové odpovědi veřejného API (OpenAPI `OrderErrorDto`). */
 export interface OrderErrorBody {
   statusCode: number;
   code: OrderErrorCode;
@@ -34,9 +34,10 @@ const body = (code: OrderErrorCode, message: string, details?: Readonly<Record<s
 });
 
 /**
- * Převede jakoukoli chybu endpointu objednávky na `{ statusCode, code, message, details }`,
- * aby web mohl spoléhat na jeden tvar a kód (i u validace DTO a rate limitu). Chyby
- * přihlášení (`AuthError`: `UNAUTHENTICATED`, `FORBIDDEN`) propustí beze změny.
+ * Převede jakoukoli chybu veřejného endpointu (objednávky, katalog, informace o pekárně) na
+ * `{ statusCode, code, message, details }`, aby web mohl spoléhat na jeden tvar a kód
+ * (i u validace DTO a rate limitu). Obecné hlášky jsou proto neutrální, ne „objednávka …“.
+ * Chyby přihlášení (`AuthError`: `UNAUTHENTICATED`, `FORBIDDEN`) propustí beze změny.
  *
  * Neočekávané chyby loguje jen jménem a kódem, **bez zprávy**: chyba z DB (např. porušené
  * omezení) může ve zprávě nést celý řádek včetně jména a telefonu zákazníka.
@@ -61,7 +62,7 @@ export function toOrderErrorBody(exception: unknown): { body: OrderErrorBody | A
         typeof response === 'object' && response !== null ? (response as { message?: unknown }).message : response;
       const messages = (Array.isArray(raw) ? raw : [raw]).filter((m): m is string => typeof m === 'string');
       return {
-        body: body('VALIDATION_ERROR', 'Objednávka není vyplněná správně.', { messages }),
+        body: body('VALIDATION_ERROR', 'Požadavek není vyplněný správně.', { messages }),
         unexpected: false,
       };
     }
@@ -78,12 +79,12 @@ export function toOrderErrorBody(exception: unknown): { body: OrderErrorBody | A
   }
   if (isTransientDbError(exception)) {
     return {
-      body: body('TEMPORARILY_UNAVAILABLE', 'Objednávky teď nestíháme zpracovat, zkuste to prosím za chvíli.'),
+      body: body('TEMPORARILY_UNAVAILABLE', 'Pekárna teď nestíhá odpovědět, zkuste to prosím za chvíli.'),
       unexpected: true,
     };
   }
   return {
-    body: body('INTERNAL_ERROR', 'Objednávku se nepodařilo uložit, zkuste to prosím znovu.'),
+    body: body('INTERNAL_ERROR', 'Něco se nepovedlo, zkuste to prosím znovu.'),
     unexpected: true,
   };
 }
@@ -97,10 +98,7 @@ export class OrderErrorFilter implements ExceptionFilter {
     const { body: payload, unexpected } = toOrderErrorBody(exception);
     if (unexpected) {
       const err = exception as { name?: unknown; code?: unknown };
-      this.logger.error(
-        { err: { name: err?.name, code: err?.code }, code: payload.code },
-        'Vytvoření objednávky selhalo',
-      );
+      this.logger.error({ err: { name: err?.name, code: err?.code }, code: payload.code }, 'Veřejný endpoint selhal');
     }
     res.status(payload.statusCode).json(payload);
   }

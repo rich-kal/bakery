@@ -11,11 +11,14 @@ import { ApiConfiguration } from '../api-configuration';
 import { StrictHttpResponse } from '../strict-http-response';
 
 import { AvailabilityDto } from '../models/availability-dto';
+import { BakeryInfoDto } from '../models/bakery-info-dto';
 import { CatalogDto } from '../models/catalog-dto';
 import { createPublicOrder } from '../fn/public/create-public-order';
 import { CreatePublicOrder$Params } from '../fn/public/create-public-order';
 import { getAvailability } from '../fn/public/get-availability';
 import { GetAvailability$Params } from '../fn/public/get-availability';
+import { getBakeryInfo } from '../fn/public/get-bakery-info';
+import { GetBakeryInfo$Params } from '../fn/public/get-bakery-info';
 import { getCatalog } from '../fn/public/get-catalog';
 import { GetCatalog$Params } from '../fn/public/get-catalog';
 import { OrderCreatedDto } from '../models/order-created-dto';
@@ -93,6 +96,41 @@ export class PublicService extends BaseService {
     const resp = this.getCatalog$Response(params, context);
     return resp.pipe(
       map((r: StrictHttpResponse<CatalogDto>): CatalogDto => r.body)
+    );
+  }
+
+  /** Path part for operation `getBakeryInfo()` */
+  static readonly GetBakeryInfoPath = '/api/public/bakery';
+
+  /**
+   * Kontakt na pekárnu, výdejní okna a pravidla objednávání (uzávěrka, dny dopředu).
+   *
+   *
+   *
+   * This method provides access to the full `HttpResponse`, allowing access to response headers.
+   * To access only the response body, use `getBakeryInfo()` instead.
+   *
+   * This method doesn't expect any request body.
+   */
+  getBakeryInfo$Response(params?: GetBakeryInfo$Params, context?: HttpContext): Observable<StrictHttpResponse<BakeryInfoDto>> {
+    const obs = getBakeryInfo(this.http, this.rootUrl, params, context);
+    return obs;
+  }
+
+  /**
+   * Kontakt na pekárnu, výdejní okna a pravidla objednávání (uzávěrka, dny dopředu).
+   *
+   *
+   *
+   * This method provides access only to the response body.
+   * To access the full response (for headers, for example), `getBakeryInfo$Response()` instead.
+   *
+   * This method doesn't expect any request body.
+   */
+  getBakeryInfo(params?: GetBakeryInfo$Params, context?: HttpContext): Observable<BakeryInfoDto> {
+    const resp = this.getBakeryInfo$Response(params, context);
+    return resp.pipe(
+      map((r: StrictHttpResponse<BakeryInfoDto>): BakeryInfoDto => r.body)
     );
   }
 
