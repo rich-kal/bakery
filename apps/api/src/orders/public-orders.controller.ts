@@ -11,6 +11,7 @@ import {
 } from '@nestjs/swagger';
 import { Throttle, ThrottlerGuard } from '@nestjs/throttler';
 import { InjectPinoLogger, PinoLogger } from 'nestjs-pino';
+import { Public } from '../auth/decorators.js';
 import { CreatePublicOrderDto } from './dto/create-public-order.dto.js';
 import { OrderCreatedDto, OrderErrorDto } from './dto/order-created.dto.js';
 import { HoneypotResponder } from './honeypot.js';
@@ -21,6 +22,7 @@ import { OrderErrorFilter } from './order-error.filter.js';
 export const PUBLIC_ORDER_RATE_LIMIT = { limit: 5, ttl: 60_000 } as const;
 
 @ApiTags('public')
+@Public()
 @Controller('public/orders')
 @UseFilters(OrderErrorFilter)
 export class PublicOrdersController {

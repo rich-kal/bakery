@@ -1,4 +1,5 @@
 import type { INestApplication } from '@nestjs/common';
+import { AUTH_COOKIE } from '../auth/auth-cookie.js';
 import { DocumentBuilder, SwaggerModule, type OpenAPIObject } from '@nestjs/swagger';
 
 /**
@@ -13,6 +14,8 @@ export function createOpenApiDocument(app: INestApplication): OpenAPIObject {
       .setTitle('Pekárna API')
       .setDescription('Rezervace pečiva a plán výroby')
       .setVersion('0.1.0')
+      // Přihlášení personálu: httpOnly cookie s JWT (`POST /api/auth/login`).
+      .addCookieAuth(AUTH_COOKIE, { type: 'apiKey', in: 'cookie', name: AUTH_COOKIE }, AUTH_COOKIE)
       .build(),
   );
 }

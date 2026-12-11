@@ -7,6 +7,7 @@ import {
   ApiServiceUnavailableResponse,
   ApiTags,
 } from '@nestjs/swagger';
+import { Public } from '../auth/decorators.js';
 import {
   AvailabilityDto,
   AvailabilityQueryDto,
@@ -18,6 +19,7 @@ import { CatalogService } from './catalog.service.js';
 
 /** Veřejná (nepřihlášená) část: co a kdy si zákazník může objednat. */
 @ApiTags('public')
+@Public()
 @Controller('public')
 export class CatalogController {
   constructor(private readonly catalog: CatalogService) {}

@@ -1,5 +1,6 @@
 import { INestApplication, ValidationPipe } from '@nestjs/common';
 import { SwaggerModule } from '@nestjs/swagger';
+import cookieParser from 'cookie-parser';
 import helmet from 'helmet';
 import type { AppConfig } from './config.js';
 import { createOpenApiDocument } from './openapi/openapi.js';
@@ -29,6 +30,8 @@ export function configureApp(app: INestApplication, config: Pick<AppConfig, 'cor
     }),
   );
   app.use(helmet());
+  // Čte přihlašovací cookie (`req.cookies`) pro AuthGuard; cookie nejsou podepsané, token je JWT.
+  app.use(cookieParser());
   // Jen vlastní domény z CORS_ORIGINS; prázdný seznam = žádné cross-origin požadavky.
   app.enableCors({
     origin: config.corsOrigins.length > 0 ? config.corsOrigins : false,

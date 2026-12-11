@@ -2,6 +2,7 @@ import { Body, Controller, type INestApplication, Post } from '@nestjs/common';
 import { IsInt, IsString, Min } from 'class-validator';
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { Public } from '../src/auth/decorators.js';
 import { ALLOWED_ORIGIN, createTestApp, type TestApp } from './test-app.js';
 
 class EchoDto {
@@ -14,6 +15,7 @@ class EchoDto {
 }
 
 // Testovací endpoint jen pro ověření globální ValidationPipe; v aplikaci neexistuje.
+@Public()
 @Controller('test-echo')
 class EchoController {
   @Post()
