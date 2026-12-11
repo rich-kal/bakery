@@ -124,7 +124,7 @@ Agent zkoumá a hledá, co test nepokryje; Playwright hlídá regresi.
 
 ## Nasazení
 
-Od fáze 7, podrobně v `CLAUDE.md` sekce 9. Stejný server a stejný způsob jako beRich Journal a berich-td-server: **bez Dockeru**, API pod pm2 na `127.0.0.1`, web jako statický build za Apache vhostem (`/api` proxy), stávající PostgreSQL 17 s vlastní databází. Vhost a DNS mění admin serveru podle zadání v `docs/ops/`.
+Od fáze 7, podrobně v `CLAUDE.md` sekce 9. Stejný server a stejný způsob jako beRich Journal a berich-td-server: **bez Dockeru**, API pod pm2 na `127.0.0.1`, web jako statický build za Apache vhostem (`/api` proxy), stávající PostgreSQL 17 s vlastní databází. Vhost a DNS mění admin serveru podle zadání v [`docs/ops/zadani-pro-admina.md`](ops/zadani-pro-admina.md) (DNS, Apache vhost, PostgreSQL, Node/pm2, zálohy, postup při selhání migrace, ověření).
 
 Deploy: po merge do `main` vlastník spustí na serveru `scripts/deploy.sh`. **Před jakoukoli změnou serveru se agent zeptá vlastníka.** Tajemství jen v `.env` na serveru, nikdy v repozitáři.
 
