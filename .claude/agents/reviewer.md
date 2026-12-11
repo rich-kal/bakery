@@ -21,7 +21,7 @@ Hodnoť jen to, co diff mění.
 
 **[BLOCKER]**, když:
 - **Akceptační kritérium** z issue není splněné, nebo je v PR odškrtnuté, ale kód ho nesplňuje.
-- **Doména (sekce 4)** je porušená nebo bez unit testu: uzávěrka `D-1 cutoffTime` v `Europe/Prague` (zákazník ano, personál smí i po), kapacita počítaná ve stavech NEW/CONFIRMED/PICKED_UP **v DB transakci se zámkem** (`SELECT … FOR UPDATE` nebo serializable, ne čtení mimo transakci), dostupnost podle `bakeDays`/otevřených/zavřených dnů, přechody stavů, `napéct = objednáno + max(rezervaKs, ceil(objednáno * rezervaPct))`, kód rezervace bez 0/O/1/I a unikátní v rámci dne.
+- **Doména (sekce 4)** je porušená nebo bez unit testu: uzávěrka `D-1 cutoffTime` v `Europe/Prague` (zákazník ano, personál smí i po; personál smí i objednávku na dnešek, zákazník nejdřív zítra), kapacita počítaná ve stavech NEW/PICKED_UP (bez CONFIRMED, viz #15) **v DB transakci se zámkem** (`pg_advisory_xact_lock` na den + výrobek v seřazeném pořadí, `SELECT … FOR UPDATE` nebo serializable; ne čtení mimo transakci), dostupnost podle `bakeDays`/otevřených/zavřených dnů, přechody stavů, `napéct = objednáno + max(rezervaKs, ceil(objednáno * rezervaPct))`, kód rezervace bez 0/O/1/I a unikátní v rámci dne.
 - **Čas a peníze**: `new Date()` nebo porovnání dat bez zóny `Europe/Prague`, peníze jako float místo haléřů `int`.
 - **Bezpečnost**: endpoint bez auth/role, kde ji má mít; DTO bez validace (`ValidationPipe` whitelist/forbidNonWhitelisted); únik `cancelToken` nebo osobních údajů do logu či odpovědi; chybí throttler nebo honeypot u veřejné objednávky; tajemství v repozitáři; JWT mimo httpOnly cookie; CORS otevřený na `*`.
 - **Správnost**: zjevná chyba, race condition, neošetřený stav, N+1 dotaz v plánu výroby nebo výdeji.
