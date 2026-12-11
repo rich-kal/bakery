@@ -18,6 +18,8 @@
   --color-focus: #1d4ed8; /* obrys focusu, odlišný od brand barvy */
   --color-ok: #15803d; /* stav v pořádku (netextový indikátor, kontrast ~4.8:1) */
   --color-danger: #b91c1c; /* stav chyby / nedostupnosti (kontrast ~6:1) */
+  --color-warn-surface: #fdecc8; /* zvýraznění (objednávky po uzávěrce), světle jantarová */
+  --color-warn: #7c3a00; /* text na warn-surface, kontrast ~7.3:1 */
 
   /* Písmo */
   --font-sans: system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
@@ -50,6 +52,20 @@
     @apply text-brand-strong;
   }
 
+  /* Tisk (plán výroby): A4 na výšku, barvy pozadí (zvýraznění řádků) se tisknou. */
+  @page {
+    size: A4 portrait;
+    margin: 12mm;
+  }
+
+  @media print {
+    body {
+      background: #fff;
+      print-color-adjust: exact;
+      -webkit-print-color-adjust: exact;
+    }
+  }
+
   /* Viditelný focus pro klávesnici na všech interaktivních prvcích. */
   :focus-visible {
     outline: 3px solid var(--color-focus);
@@ -60,7 +76,7 @@
 
 /* Tlačítko / odkaz ve tvaru tlačítka: cíl ≥ 44×44 px. */
 @utility btn {
-  @apply inline-flex min-h-touch min-w-touch items-center justify-center rounded-lg px-5 py-2 font-semibold no-underline;
+  @apply inline-flex min-h-touch min-w-touch items-center justify-center rounded-lg px-5 py-2 font-semibold no-underline disabled:cursor-not-allowed disabled:opacity-60;
 }
 
 @utility btn-primary {
@@ -69,4 +85,9 @@
 
 @utility btn-secondary {
   @apply btn border-2 border-brand bg-surface-raised text-brand hover:text-brand-strong;
+}
+
+/* Textové pole: rámeček s kontrastem ≥ 3:1 vůči pozadí, výška dotykového cíle. */
+@utility field {
+  @apply min-h-touch w-full rounded-lg border-2 border-ink-muted bg-surface-raised px-3 py-2 text-ink;
 }
