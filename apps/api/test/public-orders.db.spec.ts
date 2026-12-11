@@ -1,6 +1,6 @@
 import type { INestApplication } from '@nestjs/common';
 import { PrismaPg } from '@prisma/adapter-pg';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { Clock } from '../src/common/clock.js';
 
 /** Hodiny, které test posouvá (uzávěrka, dnešek pro personál). */
@@ -16,6 +16,7 @@ import { type CalendarDate, toDbDate } from '../src/domain/index.js';
 import { PrismaClient } from '../src/generated/prisma/client.js';
 import { OrderCreationService } from '../src/orders/order-creation.service.js';
 import { OrderSecrets } from '../src/orders/order-secrets.js';
+import { PrismaService } from '../src/prisma/prisma.service.js';
 import { OrderingSettings, type OrderingSettingsSnapshot } from '../src/orders/ordering-settings.js';
 import { orderBody as body, postOrder } from './public-orders.helpers.js';
 import { createTestApp } from './test-app.js';
@@ -100,6 +101,14 @@ describe.runIf(databaseUrl)('POST /api/public/orders proti DB', () => {
         items: { create: [{ productId, quantity, priceHalere: 350 }] },
       },
     });
+  }
+
+  /** Kolik spojení do naší DB právě čeká na zámek (INSERT na unikátní index). */
+  async function waitingOnLock(): Promise<number> {
+    const rows = await db.$queryRaw<{ n: number }[]>`
+      SELECT count(*)::int AS n FROM pg_stat_activity
+      WHERE datname = current_database() AND wait_event_type = 'Lock' AND query ILIKE '%INSERT INTO%Order%'`;
+    return rows[0]?.n ?? 0;
   }
 
   async function orderedInDb(productId: string): Promise<number> {
@@ -258,6 +267,55 @@ describe.runIf(databaseUrl)('POST /api/public/orders proti DB', () => {
     codes.push('K7P2', 'K7P3');
     const res = await post(body({ items: [{ productId: p.id, quantity: 1 }] })).expect(201);
     expect(res.body.code).toBe('K7P3');
+  });
+
+  it('kolize kódu se souběžnou objednávkou: z adapter-pg přijde P2002 a celá transakce se zopakuje', async () => {
+    const p = await product();
+    const prisma = app.get(PrismaService);
+    const transaction = vi.spyOn(prisma, '$transaction');
+    let commitBlocker!: () => void;
+    const blockerReleased = new Promise<void>((resolve) => (commitBlocker = resolve));
+
+    // Souběžná objednávka s kódem K7PA, zapsaná, ale ještě necommitnutá: služba ji mezi obsazenými
+    // kódy nevidí, vybere stejný kód a její INSERT čeká na unikátní index, dokud ta druhá necommitne.
+    const blocker = db.$transaction(
+      async (tx) => {
+        await tx.order.create({
+          data: {
+            code: 'K7PA',
+            pickupDate: toDbDate(pickupDate),
+            pickupSlot: '06:30-09:00',
+            customerName: 'Souběžný zákazník',
+            phone: '+420602000000',
+            cancelToken: realSecrets.cancelToken(),
+            items: { create: [{ productId: p.id, quantity: 1, priceHalere: 350 }] },
+          },
+        });
+        await blockerReleased;
+      },
+      { timeout: 20_000 },
+    );
+
+    try {
+      codes.push('K7PA', 'K7PA', 'K7PC');
+      const pending = post(body({ items: [{ productId: p.id, quantity: 1 }] })).then((r) => r);
+      // Počkáme, až INSERT služby opravdu visí na zámku unikátního indexu.
+      await expect.poll(async () => waitingOnLock(), { timeout: 10_000, interval: 50 }).toBeGreaterThan(0);
+      commitBlocker();
+      await blocker;
+
+      const res = await pending;
+      expect(res.status).toBe(201);
+      expect(res.body.code).toBe('K7PC');
+      expect(transaction).toHaveBeenCalledTimes(2);
+      const firstAttempt = transaction.mock.results[0]!.value as Promise<unknown>;
+      await expect(firstAttempt).rejects.toMatchObject({ code: 'P2002' });
+    } finally {
+      commitBlocker();
+      await blocker.catch(() => undefined);
+      transaction.mockRestore();
+      codes.length = 0;
+    }
   });
 
   it('honeypot: odpověď jako úspěch, ale nic se neuloží; log bez osobních údajů', async () => {
