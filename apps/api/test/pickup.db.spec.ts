@@ -1,10 +1,11 @@
 import type { INestApplication } from '@nestjs/common';
 import { PrismaPg } from '@prisma/adapter-pg';
 import request from 'supertest';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { Clock } from '../src/common/clock.js';
 import { type CalendarDate, toDbDate } from '../src/domain/index.js';
 import { PrismaClient } from '../src/generated/prisma/client.js';
+import { PrismaService } from '../src/prisma/prisma.service.js';
 import type { OrderStatus } from '../src/generated/prisma/enums.js';
 import { authCookieFor, makeUser } from './auth.helpers.js';
 import { createTestApp } from './test-app.js';
@@ -196,6 +197,30 @@ describe.runIf(databaseUrl)('výdej /api/pickup proti DB', () => {
     expect(again.body).toMatchObject({ status: 'PICKED_UP', pickedUpAt: '2031-06-12T05:15:00.000Z' });
     const row = await db.order.findUniqueOrThrow({ where: { id: ids['hana']! } });
     expect(row.pickedUpAt?.toISOString()).toBe('2031-06-12T05:15:00.000Z');
+  });
+
+  it('souběh: dvě klepnutí najednou (dva tablety) → obě 200, řádek změní jen jeden UPDATE', async () => {
+    clock.instant = new Date('2031-06-12T05:30:00Z');
+    const prisma = app.get(PrismaService);
+    const updated: number[] = [];
+    const original = prisma.order.updateMany.bind(prisma.order);
+    const spy = vi.spyOn(prisma.order, 'updateMany').mockImplementation((async (args: never) => {
+      const result = await original(args);
+      updated.push(result.count);
+      return result;
+    }) as never);
+    try {
+      const [a, b] = await Promise.all([post('pozde', 'picked-up'), post('pozde', 'picked-up')]);
+      expect([a.status, b.status]).toEqual([200, 200]);
+      for (const res of [a, b]) {
+        expect(res.body).toMatchObject({ status: 'PICKED_UP', pickedUpAt: '2031-06-12T05:30:00.000Z' });
+      }
+    } finally {
+      spy.mockRestore();
+    }
+    // Druhé volání buď UPDATE vůbec nepustilo (už PICKED_UP), nebo jeho podmínka status = NEW nic nenašla.
+    expect(updated.reduce((sum, n) => sum + n, 0)).toBe(1);
+    expect((await db.order.findUniqueOrThrow({ where: { id: ids['pozde']! } })).status).toBe('PICKED_UP');
   });
 
   it.each([
