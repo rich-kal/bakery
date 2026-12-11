@@ -1,7 +1,7 @@
 import { PrismaPg } from '@prisma/adapter-pg';
 import { hash, verify } from 'argon2';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { orderedPieces } from '../src/catalog/ordered-pieces.js';
+import { orderedPieces } from '../src/common/ordered-pieces.js';
 import { fromDbDate } from '../src/domain/time.js';
 import { type Prisma, PrismaClient } from '../src/generated/prisma/client.js';
 import { buildDemoData } from '../src/seed/demo-data.js';

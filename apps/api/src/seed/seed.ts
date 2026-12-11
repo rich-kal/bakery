@@ -1,6 +1,7 @@
 import { randomBytes } from 'node:crypto';
 import { toDbDate } from '../domain/time.js';
 import type { Prisma } from '../generated/prisma/client.js';
+import { CANCEL_TOKEN_BYTES } from '../orders/order-secrets.js';
 import type { DemoData, ProductKey } from './demo-data.js';
 
 /** Stačí transakční klient (`$transaction`), seed tak jde celý vrátit zpět (testy) nebo nic nezapsat. */
@@ -25,9 +26,9 @@ export interface SeedSummary {
   users: number;
 }
 
-/** Tajný token pro zrušení objednávky odkazem (stejně silný jako u skutečných objednávek). */
+/** Tajný token pro zrušení objednávky odkazem, stejný formát jako `OrderSecrets.cancelToken`. */
 export function randomCancelToken(): string {
-  return randomBytes(32).toString('base64url');
+  return randomBytes(CANCEL_TOKEN_BYTES).toString('base64url');
 }
 
 /**
