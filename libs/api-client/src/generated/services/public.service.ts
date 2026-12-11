@@ -12,10 +12,13 @@ import { StrictHttpResponse } from '../strict-http-response';
 
 import { AvailabilityDto } from '../models/availability-dto';
 import { CatalogDto } from '../models/catalog-dto';
+import { createPublicOrder } from '../fn/public/create-public-order';
+import { CreatePublicOrder$Params } from '../fn/public/create-public-order';
 import { getAvailability } from '../fn/public/get-availability';
 import { GetAvailability$Params } from '../fn/public/get-availability';
 import { getCatalog } from '../fn/public/get-catalog';
 import { GetCatalog$Params } from '../fn/public/get-catalog';
+import { OrderCreatedDto } from '../models/order-created-dto';
 
 @Injectable({ providedIn: 'root' })
 export class PublicService extends BaseService {
@@ -90,6 +93,41 @@ export class PublicService extends BaseService {
     const resp = this.getCatalog$Response(params, context);
     return resp.pipe(
       map((r: StrictHttpResponse<CatalogDto>): CatalogDto => r.body)
+    );
+  }
+
+  /** Path part for operation `createPublicOrder()` */
+  static readonly CreatePublicOrderPath = '/api/public/orders';
+
+  /**
+   * Zákazník vytvoří rezervaci (bez přihlášení). Vrací kód rezervace a token pro zrušení.
+   *
+   *
+   *
+   * This method provides access to the full `HttpResponse`, allowing access to response headers.
+   * To access only the response body, use `createPublicOrder()` instead.
+   *
+   * This method sends `application/json` and handles request body of type `application/json`.
+   */
+  createPublicOrder$Response(params: CreatePublicOrder$Params, context?: HttpContext): Observable<StrictHttpResponse<OrderCreatedDto>> {
+    const obs = createPublicOrder(this.http, this.rootUrl, params, context);
+    return obs;
+  }
+
+  /**
+   * Zákazník vytvoří rezervaci (bez přihlášení). Vrací kód rezervace a token pro zrušení.
+   *
+   *
+   *
+   * This method provides access only to the response body.
+   * To access the full response (for headers, for example), `createPublicOrder$Response()` instead.
+   *
+   * This method sends `application/json` and handles request body of type `application/json`.
+   */
+  createPublicOrder(params: CreatePublicOrder$Params, context?: HttpContext): Observable<OrderCreatedDto> {
+    const resp = this.createPublicOrder$Response(params, context);
+    return resp.pipe(
+      map((r: StrictHttpResponse<OrderCreatedDto>): OrderCreatedDto => r.body)
     );
   }
 

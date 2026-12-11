@@ -13,8 +13,9 @@ export type OrderItemReader = Pick<Prisma.TransactionClient, 'orderItem'>;
  * `productIds` zúží výsledek na dané výrobky (prázdné pole = prázdná mapa bez dotazu).
  * Výrobek bez objednávek v mapě chybí, ber ho jako 0.
  *
- * Pro kontrolu kapacity při vytváření objednávky (2.5) volej s `tx` uvnitř transakce,
- * až po zamčení řádků výrobků, aby součet odpovídal stavu, ve kterém se zapisuje.
+ * Pro kontrolu kapacity při vytváření objednávky volej s `tx` uvnitř transakce (READ COMMITTED),
+ * až po advisory zámku (den, výrobek) z `orders/capacity-lock.ts` (`lockCapacity`), aby součet
+ * zahrnoval i objednávku, která zámek držela předtím. Řádky výrobků se nezamykají.
  */
 export async function orderedPieces(
   db: OrderItemReader,

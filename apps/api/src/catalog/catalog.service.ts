@@ -18,7 +18,7 @@ import {
 } from '../domain/time.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import type { AvailabilityDto, CatalogDto, DayUnavailableErrorDto } from './catalog.dto.js';
-import { orderedPieces } from './ordered-pieces.js';
+import { orderedPieces } from '../common/ordered-pieces.js';
 
 /** Hláška pro zákazníka ke každému důvodu nedostupnosti. */
 export const DAY_UNAVAILABLE_MESSAGES: Readonly<Record<DayUnavailableReason, string>> = {

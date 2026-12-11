@@ -6,6 +6,7 @@ import { ClockModule } from './common/clock.js';
 import { loadConfig } from './config.js';
 import { HealthController } from './health/health.controller.js';
 import { loggerParams } from './logger.js';
+import { OrdersModule } from './orders/orders.module.js';
 import { PrismaModule } from './prisma/prisma.module.js';
 
 @Module({})
@@ -20,6 +21,7 @@ export class AppModule {
         PrismaModule,
         ClockModule,
         CatalogModule,
+        OrdersModule,
       ],
       controllers: [HealthController],
     };

@@ -1,7 +1,7 @@
 import 'reflect-metadata';
 import { Writable } from 'node:stream';
 import type { INestApplication, Type } from '@nestjs/common';
-import { Test } from '@nestjs/testing';
+import { Test, type TestingModuleBuilder } from '@nestjs/testing';
 import { Logger } from 'nestjs-pino';
 import { AppModule } from '../src/app.module.js';
 import { configureApp } from '../src/app.setup.js';
@@ -20,9 +20,15 @@ export interface TestApp {
  * Sestaví aplikaci stejně jako main.ts (configureApp), jen s logem do paměti.
  * `prisma` nahradí PrismaService (např. simulace výpadku DB); bez něj se použije skutečná.
  * `clock` nahradí systémový čas (např. `FixedClock`), aby šlo testovat uzávěrku a „zítra“.
+ * `override` může nahradit další providery (např. nastavení pekárny).
  */
 export async function createTestApp(
-  options: { prisma?: Partial<PrismaService>; clock?: Clock; controllers?: Type[] } = {},
+  options: {
+    prisma?: Partial<PrismaService>;
+    clock?: Clock;
+    controllers?: Type[];
+    override?: (builder: TestingModuleBuilder) => TestingModuleBuilder;
+  } = {},
 ): Promise<TestApp> {
   const logs: Record<string, unknown>[] = [];
   const logDestination = new Writable({
@@ -38,6 +44,7 @@ export async function createTestApp(
   });
   if (options.prisma) builder = builder.overrideProvider(PrismaService).useValue(options.prisma);
   if (options.clock) builder = builder.overrideProvider(Clock).useValue(options.clock);
+  if (options.override) builder = options.override(builder);
   const moduleRef = await builder.compile();
 
   const app = moduleRef.createNestApplication({ bufferLogs: true });
