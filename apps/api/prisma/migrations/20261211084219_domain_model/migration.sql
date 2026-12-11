@@ -14,7 +14,7 @@ CREATE TABLE "Product" (
     "description" TEXT,
     "priceHalere" INTEGER NOT NULL,
     "unit" TEXT NOT NULL DEFAULT 'ks',
-    "bakeDays" INTEGER[],
+    "bakeDays" INTEGER[] NOT NULL DEFAULT ARRAY[]::INTEGER[],
     "dailyLimit" INTEGER,
     "bufferPcs" INTEGER NOT NULL DEFAULT 0,
     "bufferPct" DOUBLE PRECISION NOT NULL DEFAULT 0,
@@ -60,7 +60,7 @@ CREATE TABLE "Settings" (
     "cutoffTime" TEXT NOT NULL DEFAULT '14:00',
     "daysAhead" INTEGER NOT NULL DEFAULT 7,
     "pickupSlots" TEXT[],
-    "openDays" INTEGER[],
+    "openDays" INTEGER[] NOT NULL DEFAULT ARRAY[]::INTEGER[],
     "closingTime" TEXT NOT NULL DEFAULT '17:00',
     "bakeryName" TEXT NOT NULL,
     "phone" TEXT NOT NULL,
@@ -134,9 +134,12 @@ ALTER TABLE "Product" ADD CONSTRAINT "Product_dailyLimit_check" CHECK ("dailyLim
 ALTER TABLE "Product" ADD CONSTRAINT "Product_bufferPcs_check" CHECK ("bufferPcs" >= 0);
 ALTER TABLE "Product" ADD CONSTRAINT "Product_bufferPct_check" CHECK ("bufferPct" BETWEEN 0 AND 1);
 
--- Dny v týdnu 1 = pondělí … 7 = neděle.
+-- Dny v týdnu 1 = pondělí … 7 = neděle. Sloupce jsou NOT NULL (výše), jinak by NULL obešel `<@`.
 ALTER TABLE "Product" ADD CONSTRAINT "Product_bakeDays_check" CHECK ("bakeDays" <@ ARRAY[1, 2, 3, 4, 5, 6, 7]);
 ALTER TABLE "Settings" ADD CONSTRAINT "Settings_openDays_check" CHECK ("openDays" <@ ARRAY[1, 2, 3, 4, 5, 6, 7]);
+
+-- Telefon normalizovaný jako `normalizePhone()` (src/common/phone.ts): +420 a 9 číslic, nezačíná 0 ani 1.
+ALTER TABLE "Order" ADD CONSTRAINT "Order_phone_check" CHECK ("phone" ~ '^\+420[2-9][0-9]{8}$');
 
 -- Nastavení je jediný řádek.
 ALTER TABLE "Settings" ADD CONSTRAINT "Settings_singleton_check" CHECK ("id" = 1);

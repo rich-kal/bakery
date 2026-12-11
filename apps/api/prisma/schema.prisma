@@ -5,8 +5,9 @@
 // - peníze vždy v haléřích (`Int`), nikdy float;
 // - kalendářní dny jako `@db.Date` (den vyzvednutí v Europe/Prague, bez času);
 // - telefon normalizovaný `+420XXXXXXXXX` (src/common/phone.ts);
-// - CHECK omezení (kusy > 0, ceny >= 0, limity, procento rezervy, singleton Settings)
-//   Prisma ve schématu neumí, jsou ručně v SQL migraci 20261211084219_domain_model.
+// - CHECK omezení (kusy > 0, ceny >= 0, limity, procento rezervy, formát telefonu, singleton Settings)
+//   a NOT NULL u polí `Int[]` (bakeDays, openDays) Prisma ve schématu neumí,
+//   jsou ručně v SQL migraci 20261211084219_domain_model.
 
 generator client {
   provider            = "prisma-client"
@@ -27,7 +28,7 @@ model Product {
   priceHalere Int
   unit        String      @default("ks")
   /// Dny, kdy se peče: 1 = pondělí … 7 = neděle.
-  bakeDays    Int[]
+  bakeDays    Int[]       @default([])
   /// Denní limit kusů; null = bez limitu.
   dailyLimit  Int?
   /// Rezerva na pult v kusech.
@@ -92,7 +93,7 @@ model Settings {
   /// Výdejní okna ve tvaru "06:30-09:00".
   pickupSlots String[]
   /// Otevírací dny: 1 = pondělí … 7 = neděle.
-  openDays    Int[]
+  openDays    Int[]    @default([])
   /// Zavírací doba (po ní se nevyzvednuté objednávky přepnou na NO_SHOW).
   closingTime String   @default("17:00")
   bakeryName  String
