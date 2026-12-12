@@ -23,7 +23,7 @@ NestJS ──> PostgreSQL 17 (lokální, databáze `pekarna`, vlastní role)
 
 - **API**: NestJS, jeden proces pod pm2 (stejné pm2 a stejný uživatel jako Journal), poslouchá jen na `127.0.0.1:3200`, všechny cesty pod prefixem `/api`. Healthchecky: `/api/health` (bez DB), `/api/ready` (s dotazem do DB). Dokumentace API (Swagger UI) na `/api/docs`.
 - **Web**: statický Angular build (`index.html`, `favicon.svg` a soubory `main-<hash>.js`, `chunk-<hash>.js`, `styles-<hash>.css`). Klientské routy (`/admin`, `/admin/vydej`, …) obsluhuje aplikace v prohlížeči, server pro ně musí vrátit `index.html`.
-- **Deploy** dělá vlastník skriptem `scripts/deploy.sh` pod svým uživatelem: `git pull --ff-only`, `npm ci`, build, `prisma migrate deploy`, `pm2 startOrReload`, `pm2 save`, kopie web buildu do doc rootu, `curl` na `/api/health`. Root ani sudo skript nepotřebuje.
+- **Deploy** dělá vlastník skriptem `scripts/deploy.sh` pod svým uživatelem: `git pull --ff-only`, `npm ci`, build, záloha DB (`pg_dump`), `prisma migrate deploy`, `pm2 startOrReload`, `pm2 save`, `curl` na `/api/health` a `/api/ready`, nakonec kopie web buildu do nové složky a přepnutí symlinku doc rootu. Root ani sudo skript nepotřebuje. Podrobně v `docs/ops/nasazeni.md`.
 
 Co od tebe potřebujeme, je jednorázová příprava: DNS, vhost, databáze, zálohy. Další deploye už zásah správce nepotřebují.
 
@@ -61,7 +61,13 @@ Potřebné moduly: `ssl`, `rewrite`, `headers`, `proxy`, `proxy_http`, `remoteip
 
 ### 2.1 Ukázková konfigurace
 
-Název souboru, cesty k certifikátům a umístění doc rootu podle tvých zvyklostí. Doc root (`<DOCROOT>`) musí být **zapisovatelný uživatelem, pod kterým běží deploy** (stejný uživatel jako u Journalu), Apache potřebuje jen čtení.
+Název souboru, cesty k certifikátům a umístění doc rootu podle tvých zvyklostí. Apache potřebuje jen čtení.
+
+**Doc root je symlink, který přepíná deploy** (nová verze webu se nakopíruje vedle a symlink se atomicky přehodí, takže Apache nikdy neservíruje napůl nakopírovaný web). Prosím tedy:
+
+- `<DOCROOT>` = cesta k symlinku, např. `/var/www/pekarna/current`; symlink vytvoří první deploy. Klidně ho připrav jako prázdný adresář, deploy ho při prvním běhu nahradí.
+- **Nadřazený adresář** (`/var/www/pekarna`) vlastní uživatel, pod kterým běží deploy (stejný jako u Journalu), práva `0755`. Deploy do něj zapisuje symlink a složku `releases/` s posledními verzemi webu.
+- `+FollowSymLinks` (v ukázce je) a žádné `SymLinksIfOwnerMatch`, ať Apache symlink následuje.
 
 ```apache
 <VirtualHost *:80>
@@ -218,14 +224,14 @@ GRANT CONNECT ON DATABASE pekarna TO pekarna;
 - **Node ≥ 22.22.3 a < 23.** Repozitář má `engine-strict`, na jiné verzi selže už `npm ci` (Angular 22 vyžaduje 22.22.3+). **Teď prosím nic neměň, jen nahlas** výstup `node -v` a `which node` u uživatele, pod kterým běží deploy a pm2, a jak je Node nainstalovaný (otázka 5). O variantě rozhodneme až podle odpovědi, protože Node sdílí Journal a berich-td-server:
   - **Verze 22.22.3 až 22.x:** nic se nedělá.
   - **Starší 22.x, varianta A – globální aktualizace v rámci řady 22.x** stejným způsobem, jakým je Node nainstalovaný. Jen po souhlasu vlastníka sousedních aplikací (Journal, berich-td-server), protože se restartují s novým Node. V rámci jedné hlavní verze je to běžná bezpečnostní aktualizace.
-  - **Varianta B – samostatný Node jen pro pekárnu**, globální Node se nemění: Node 22.22.x rozbalený do vlastního adresáře (`<NODE_DIR>`, např. oficiální tarball, ne systémový balíček). Proces pekárny ho dostane přes `interpreter: '<NODE_DIR>/bin/node'` v `ecosystem.config.cjs` a deploy skript si `<NODE_DIR>/bin` dá na začátek `PATH` (kvůli `npm ci`, buildu a Prisma CLI). pm2 samotné běží dál na globálním Node, procesy Journalu se nedotknou.
+  - **Varianta B – samostatný Node jen pro pekárnu**, globální Node se nemění: Node 22.22.x rozbalený do vlastního adresáře (`<NODE_DIR>`, např. oficiální tarball, ne systémový balíček). Vlastník ho nastaví v `.env` jako `DEPLOY_NODE_DIR=<NODE_DIR>`: deploy skript si `<NODE_DIR>/bin` dá na začátek `PATH` (kvůli `npm ci`, buildu a Prisma CLI) a pm2 spustí proces pekárny přesně tímto `node` (`interpreter` v `ecosystem.config.cjs` dosadí deploy skript). pm2 samotné běží dál na globálním Node, procesy Journalu se nedotknou.
   - **Novější než 22 (23+):** `engines` povoluje jen `<23`, takže `npm ci` selže. Globální Node kvůli tomu nesnižovat; pro pekárnu se použije varianta B s 22.22.x.
 - **Rollback Node:** varianta A – vrátit předchozí verzi stejným správcem balíčků a `pm2 restart all --update-env`, B – smazat `<NODE_DIR>` (globálně se nic neměnilo; pekárna pak neběží, dokud se nenastaví A).
 - **pm2**: sdílené s Journalem, stejný uživatel. Nový proces `pekarna-api` (jeden, `instances: 1`) si přidá vlastník deployem, od tebe nic.
-- **Start po restartu serveru**: `pm2 startup` už pro Journal nejspíš nastavené je. Prosím jen ověř, že systemd jednotka pm2 existuje a je povolená. Proces se do ní dostane přes `pm2 save` v deploy skriptu.
+- **Start po restartu serveru**: `pm2 startup` už pro Journal nejspíš nastavené je. Prosím jen ověř, že systemd jednotka pm2 existuje a je povolená. Proces se do ní dostane přes `pm2 save` v deploy skriptu. Pozor: `pm2 save` ukládá seznam **všech** procesů uživatele v jejich aktuálním stavu (i Journalu); pokud by byl Journal zrovna záměrně zastavený, po restartu serveru zůstane zastavený. Je to běžné chování pm2, jen ať o něm víš.
 - **Rotace logů**: API loguje JSON na stdout, pm2 ho ukládá do `~/.pm2/logs`. Pokud pro Journal už rotace běží (`pm2-logrotate` nebo logrotate), platí i pro pekárnu. Pokud ne, viz otázky na konci.
 
-Pro informaci, co řešíme na naší straně (nic pro tebe): `NODE_ENV=production` v `.env` (bez něj API při startu spadne), `npm ci` včetně devDependencies (Prisma CLI a Angular build je potřebují), proces naslouchá jen na `127.0.0.1`.
+Pro informaci, co řešíme na naší straně (nic pro tebe): `NODE_ENV=production` vynucuje `ecosystem.config.cjs` a deploy skript odmítne `.env` s jinou hodnotou (bez něj by cookie neměla `Secure` a seed by mazal data bez `--force`), `npm ci` včetně devDependencies (Prisma CLI a Angular build je potřebují), proces naslouchá jen na `127.0.0.1`.
 
 ---
 
@@ -304,7 +310,7 @@ Počty musí být nenulové a odpovídat produkční databázi.
 
 Řeší vlastník, od tebe je potřeba jen v kroku „obnova ze zálohy“. Popisujeme to tady, aby bylo jasné, co se na serveru může dít.
 
-Deploy skript spouští `prisma migrate deploy` **před** restartem API, takže při selhání migrace dál běží stará verze aplikace. Prisma ale selhanou migraci zapíše do tabulky `_prisma_migrations` a **další `migrate deploy` odmítne pokračovat** (chyba P3009), dokud se stav nevyřeší.
+Deploy skript spouští `prisma migrate deploy` **před** restartem API, takže při selhání migrace se API nerestartuje a běžící proces dál obsluhuje se starým kódem v paměti. Na disku už je ale nový build (`npm ci` a build proběhly před migrací): API do vyřešení **nerestartovat** (`pm2 restart`), restart by spustil nový kód proti nezmigrované databázi. Prisma ale selhanou migraci zapíše do tabulky `_prisma_migrations` a **další `migrate deploy` odmítne pokračovat** (chyba P3009), dokud se stav nevyřeší.
 
 1. Zjistit stav a chybu (v `apps/api`, `.env` se načte z kořene repozitáře):
 
@@ -312,7 +318,7 @@ Deploy skript spouští `prisma migrate deploy` **před** restartem API, takže 
    npx prisma migrate status
    ```
 
-2. Zkontrolovat, co z migrace stihlo proběhnout. PostgreSQL migraci nemusí vrátit celou; částečné změny vrátit ručně, nebo (v krajním případě) obnovit databázi ze zálohy. Zálohu těsně před `migrate deploy` bude dělat deploy skript (doplní se v C.1, #38); jinak zbývá noční záloha z bodu 5.
+2. Zkontrolovat, co z migrace stihlo proběhnout. PostgreSQL migraci nemusí vrátit celou; částečné změny vrátit ručně, nebo (v krajním případě) obnovit databázi ze zálohy. Zálohu těsně před `migrate deploy` dělá deploy skript (`pg_dump -Fc` do `DEPLOY_BACKUP_DIR`, cestu vypíše); obnova jako role `pekarna` (vlastník databáze, není potřeba superuživatel): `pg_restore --clean --if-exists --no-owner -d "<DATABASE_URL bez ?schema=public>" <soubor>`. Jinak zbývá noční záloha z bodu 5.
 3. Označit migraci jako vrácenou, například:
 
    ```bash
@@ -414,3 +420,4 @@ Jediná sdílená změna je případná globální aktualizace Node (bod 4, vari
 4. **Upozornění při selhání zálohy:** jaký kanál používáš u Journalu (e-mail z cronu, monitoring)? Stejný prosím i tady.
 5. **Node:** jaká je verze (`node -v`, `which node`) a jak je nainstalovaný (systémový balíček, NodeSource, nvm)? Podle toho zvolíme variantu A nebo B z bodu 4; do té doby prosím nic neměň.
 6. **Cloudflare CSP pravidlo:** existuje v zóně pravidlo, které přidává CSP všem subdoménám? Pokud ano, prosíme o výjimku pro `pekarna.berich.cz`.
+7. **`pg_dump` pro deploy:** deploy skript před migrací zálohuje databázi pod uživatelem deploye (přes `DATABASE_URL`, role `pekarna`). Je `pg_dump` a `pg_restore` ve verzi 17 v jeho `PATH` (balíček klienta PostgreSQL 17)? Stačí nahlásit, případně doinstalovat stejným způsobem jako server.
