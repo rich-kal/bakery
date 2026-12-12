@@ -928,6 +928,17 @@
           "message"
         ]
       },
+      "DayUnavailableReason": {
+        "type": "string",
+        "enum": [
+          "TOO_EARLY",
+          "TOO_FAR_AHEAD",
+          "NOT_OPEN_WEEKDAY",
+          "CLOSED_DAY",
+          "AFTER_CUTOFF"
+        ],
+        "description": "Proč den nejde objednat: TOO_EARLY (dnes nebo minulost), TOO_FAR_AHEAD (dál než daysAhead), NOT_OPEN_WEEKDAY (v tento den v týdnu je zavřeno), CLOSED_DAY (svátek, dovolená), AFTER_CUTOFF (uplynula uzávěrka D-1)."
+      },
       "DayAvailabilityDto": {
         "type": "object",
         "properties": {
@@ -941,16 +952,13 @@
             "description": "Jde na tento den objednat?"
           },
           "reason": {
-            "type": "string",
-            "enum": [
-              "TOO_EARLY",
-              "TOO_FAR_AHEAD",
-              "NOT_OPEN_WEEKDAY",
-              "CLOSED_DAY",
-              "AFTER_CUTOFF"
-            ],
             "description": "Proč den nejde objednat: TOO_EARLY (dnes nebo minulost), TOO_FAR_AHEAD (dál než daysAhead), NOT_OPEN_WEEKDAY (v tento den v týdnu je zavřeno), CLOSED_DAY (svátek, dovolená), AFTER_CUTOFF (uplynula uzávěrka D-1).",
-            "nullable": true
+            "nullable": true,
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/DayUnavailableReason"
+              }
+            ]
           }
         },
         "required": [
