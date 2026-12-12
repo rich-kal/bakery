@@ -1,7 +1,7 @@
 import { provideHttpClient, withFetch, withInterceptors } from '@angular/common/http';
 import { ApplicationConfig, provideBrowserGlobalErrorListeners, provideZonelessChangeDetection } from '@angular/core';
 import { provideRouter, withComponentInputBinding } from '@angular/router';
-import { provideApiConfiguration } from '@pekarna/api-client';
+import { provideApiConfiguration } from '@pekarna/api-client/api-configuration';
 import { authInterceptor } from './admin/auth/auth.interceptor';
 import { routes } from './app.routes';
 
