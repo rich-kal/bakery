@@ -65,7 +65,7 @@ export class SetTestClockDto {
 
 /**
  * `PUT /api/test/clock`: posune čas API (test „den vyzvednutí“). Controller se zaregistruje
- * jen s `TEST_CLOCK_NOW` (viz `ClockModule.forRoot`), v OpenAPI ani v klientovi není.
+ * jen s `TEST_CLOCK_NOW` (viz `TestClockModule.forRoot`), v OpenAPI ani v klientovi není.
  */
 @ApiExcludeController()
 @Public()
