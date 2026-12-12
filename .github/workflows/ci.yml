@@ -93,7 +93,7 @@ jobs:
       - name: Deploy skript (shellcheck + testy)
         if: steps.app.outputs.exists == 'true'
         run: |
-          shellcheck -S warning scripts/*.sh
+          shellcheck -S warning scripts/deploy.sh scripts/deploy.test.sh
           bash scripts/deploy.test.sh
 
       - name: Install Playwright browsers

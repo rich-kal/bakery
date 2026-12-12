@@ -429,7 +429,7 @@ backup_db() {
   if [[ -d $dir ]]; then
     [[ $(group_other_mode "$dir") == ------ ]] || warn "adresář záloh $dir je přístupný i jiným uživatelům (zálohy mají osobní údaje): chmod 700 $dir"
   else
-    mkdir -p -m 700 "$dir"
+    (umask 077 && mkdir -p "$dir")
   fi
   (
     umask 077
@@ -546,7 +546,7 @@ publish_web() {
   [[ ${release##*/} =~ $RELEASE_NAME_RE ]] || die "neočekávané jméno verze webu ${release##*/}."
 
   # Apache potřebuje číst: adresáře 755, soubory 644 (umask 022 z main + chmod pro jistotu).
-  run mkdir -p -m 755 "$WEB_RELEASES"
+  run mkdir -p "$WEB_RELEASES"
   run rm -rf -- "$release.tmp"
   run cp -R apps/web/dist/web/browser "$release.tmp"
   run chmod -R u+rwX,go+rX,go-w "$release.tmp"
