@@ -28,7 +28,7 @@ const ROLLS = { name: 'Rohlík', quantity: 3 };
 const LIMITED = { name: 'Koláč tvarohový', quantity: 2 };
 const CUSTOMER = { name: 'Eva Testovací', phone: '777 123 456' };
 
-let rollsBefore: { ordered: number; toBake: number };
+let rollsBefore: PlanRow;
 let code: string;
 
 test.beforeAll(async ({ playwright }) => {
@@ -98,8 +98,11 @@ test.describe('Test 2: majitel na tabletu', () => {
     });
     // Pravidlo 5: objednáno (NEW + PICKED_UP) se zvýšilo o objednávku z testu 1, napéct s ním.
     await expect(row.locator('[data-col="ordered"]')).toHaveText(String(rollsBefore.ordered + ROLLS.quantity));
-    const toBake = Number(await row.locator('[data-col="to-bake"] span').first().textContent());
-    expect(toBake).toBeGreaterThanOrEqual(rollsBefore.toBake + ROLLS.quantity);
+    // Napéct = objednáno + max(rezervaKs, ceil(objednáno × rezervaPct)), rezerva z nastavení výrobku.
+    const ordered = rollsBefore.ordered + ROLLS.quantity;
+    const toBake = ordered + Math.max(rollsBefore.bufferPcs, Math.ceil(ordered * rollsBefore.bufferPct));
+    expect(toBake).toBeGreaterThan(rollsBefore.toBake);
+    await expect(row.locator('[data-col="to-bake"] span').first()).toHaveText(String(toBake));
   });
 });
 
@@ -146,14 +149,21 @@ async function login(api: APIRequestContext, email: string, password: string): P
   expect(res.ok(), `Přihlášení ${email}: ${res.status()}`).toBe(true);
 }
 
+interface PlanRow {
+  ordered: number;
+  toBake: number;
+  bufferPcs: number;
+  bufferPct: number;
+}
+
 /** Řádek plánu výroby na den vyzvednutí z API (výchozí stav před objednávkou). */
-async function planRow(api: APIRequestContext, name: string): Promise<{ ordered: number; toBake: number }> {
+async function planRow(api: APIRequestContext, name: string): Promise<PlanRow> {
   const res = await api.get(`/api/production?date=${PICKUP_DATE}`);
   expect(res.ok(), `GET /api/production: ${res.status()}`).toBe(true);
-  const plan = (await res.json()) as { products: { name: string; ordered: number; toBake: number }[] };
+  const plan = (await res.json()) as { products: (PlanRow & { name: string })[] };
   const row = plan.products.find((p) => p.name === name);
   if (!row) throw new Error(`V plánu na ${PICKUP_DATE} chybí ${name}.`);
-  return { ordered: row.ordered, toBake: row.toBake };
+  return { ordered: row.ordered, toBake: row.toBake, bufferPcs: row.bufferPcs, bufferPct: row.bufferPct };
 }
 
 /** Přihlášení přes formulář; guard sem přesměruje z chráněné stránky a po přihlášení vrátí zpět. */
@@ -172,7 +182,9 @@ async function addPieces(page: Page, product: string, quantity: number): Promise
 }
 
 async function remaining(product: ReturnType<Page['locator']>): Promise<number> {
-  const text = (await product.getByTestId('remaining').textContent()) ?? '';
+  const label = product.getByTestId('remaining');
+  await expect(label).toHaveText(/zbývá \d+ ks/); // čeká na načtení nabídky
+  const text = (await label.textContent()) ?? '';
   const match = /zbývá (\d+) ks/.exec(text);
   if (!match) throw new Error(`Neznámý text zbývajících kusů: ${text}`);
   return Number(match[1]);
