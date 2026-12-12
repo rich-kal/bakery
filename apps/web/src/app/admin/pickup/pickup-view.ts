@@ -71,6 +71,15 @@ export function filterOrders<T extends Searchable>(orders: readonly T[], raw: st
 }
 
 /**
+ * Je dotaz jen česká předvolba (`420`, `+420`, `00420`, i s mezerami)? Hledání ho stejně jako API
+ * bere jako část telefonu, a protože ji má každé číslo, vyhoví všem. Filtr se kvůli souladu
+ * s API nemění, obrazovka jen ukáže nápovědu.
+ */
+export function isCountryPrefixOnly(raw: string): boolean {
+  return /^(\+|00)?420$/.test(raw.replace(/\s+/g, ''));
+}
+
+/**
  * Objednávka, jejíž kód je celý dotaz (4 znaky, bez ohledu na velikost písmen), jinak null.
  * Kód je unikátní v rámci dne, takže je to nejvýš jedna objednávka. Rychlý výdej Enterem
  * se řídí jen tímhle: jméno nebo část telefonu může mít jedinou shodu náhodou.

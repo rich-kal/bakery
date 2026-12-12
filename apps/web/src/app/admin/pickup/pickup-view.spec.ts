@@ -1,6 +1,7 @@
 import {
   filterOrders,
   findByFullCode,
+  isCountryPrefixOnly,
   foldText,
   formatPrice,
   groupBySlot,
@@ -161,5 +162,15 @@ describe('formátování', () => {
   it('cena z haléřů', () => {
     expect(formatPrice(2100).replace(/\s/g, ' ')).toBe('21 Kč');
     expect(formatPrice(2150).replace(/\s/g, ' ')).toBe('21,50 Kč');
+  });
+});
+
+describe('isCountryPrefixOnly', () => {
+  it.each(['420', '+420', '00420', ' + 420 '])('„%s“ je jen předvolba', (q) => {
+    expect(isCountryPrefixOnly(q)).toBe(true);
+  });
+
+  it.each(['', '4200', '+420 7', '777', 'k7p2'])('„%s“ není jen předvolba', (q) => {
+    expect(isCountryPrefixOnly(q)).toBe(false);
   });
 });
