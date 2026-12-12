@@ -69,6 +69,16 @@ expect_fail "releases přes symlink na /usr" resolve_web_paths "$TMP/www/current
 ln -s "$TMP/www" "$TMP/www-link"
 expect_fail "releases přes symlink na rodiče doc rootu" resolve_web_paths "$TMP/www/current" "$TMP/www-link"
 
+expect_fail "releases = //usr" resolve_web_paths "$TMP/www/current" //usr
+expect_fail "releases = //domovský adresář" resolve_web_paths "$TMP/www/current" "/$HOME"
+expect_fail "releases = //rodič doc rootu" resolve_web_paths "$TMP/www/current" "/$TMP/www"
+expect_fail "doc root s //" resolve_web_paths "/$TMP/www/current" "$TMP/www/releases"
+expect_eq "canon_path sloučí //" "$(canon_path //usr)" "$(cd /usr && pwd -P)"
+mkdir -p "$TMP/sym/releases/20261201-080000-aaaaaaa"
+ln -s "$TMP/sym/releases/20261201-080000-aaaaaaa" "$TMP/sym/current"
+expect_ok "symlinkovaný doc root, releases vedle projde" resolve_web_paths "$TMP/sym/current" "$TMP/sym/releases"
+expect_fail "releases pod symlinkovaným doc rootem" resolve_web_paths "$TMP/sym/current" "$TMP/sym/current/releases"
+
 echo "Úklid verzí webu"
 REL="$TMP/www/releases"
 mkdir -p "$REL" "$TMP/cizi-cil"
@@ -96,6 +106,11 @@ done
   && pass "symlink se jménem verze ani jeho cíl se nesmazaly" || fail "symlink nebo jeho cíl smazán"
 [[ -f $REL/20261129-080000-9999999 ]] && pass "soubor se jménem verze přežil" || fail "soubor se jménem verze smazán"
 [[ ! -e $REL/20261208-080000-abcdef0.tmp ]] && pass "rozpracovaná .tmp verze smazána" || fail ".tmp verze zůstala"
+REL2="$TMP/www/releases2"
+for n in "${names[@]}"; do mkdir -p "$REL2/$n"; done
+cleanup_web_releases "$REL2" "$REL2/20261207-080000-1234567" 5
+left=$(ls "$REL2" | tr '\n' ' ')
+expect_eq "aktuální = nejnovější: zůstane 5 nejnovějších" "$left" "20261203-080000-ccccccc 20261204-080000-ddddddd 20261205-080000-eeeeeee 20261206-080000-fffffff 20261207-080000-1234567 "
 cleanup_web_releases "$TMP/neexistuje" "" 5 && pass "neexistující adresář nevadí" || fail "neexistující adresář"
 
 echo "Čtení .env"

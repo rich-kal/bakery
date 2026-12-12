@@ -135,7 +135,8 @@ canon_path() {
   base=$(cd "$path" && pwd -P)
   [[ $base == / ]] && base=''
   base="${base}${rest}"
-  printf '%s' "${base:-/}"
+  # Bash zachovává úvodní `//` (`cd //usr && pwd -P` = `//usr`): sloučit, ať porovnání sedí.
+  printf '%s' "${base:-/}" | sed 's|//*|/|g'
 }
 
 # Cesta pro doc root nebo verze webu: absolutní, bez `.`/`..`, ne systémový nebo sdílený kořen,
@@ -145,7 +146,10 @@ validate_web_path() {
   [[ -n $path ]] || die "$name je prázdné."
   [[ $path == /* ]] || die "$name musí být absolutní cesta (je: $path)."
   [[ /$path/ != */./* && /$path/ != */../* ]] || die "$name nesmí obsahovat '.' ani '..' (je: $path)."
-  for forbidden in "${FORBIDDEN_DIRS[@]}" "$HOME"; do
+  [[ $path != *//* && $canon != *//* ]] || die "$name nesmí obsahovat '//' (je: $path)."
+  local home_canon=$HOME
+  [[ $HOME == /* ]] && home_canon=$(canon_path "$HOME")
+  for forbidden in "${FORBIDDEN_DIRS[@]}" "$HOME" "$home_canon"; do
     forbidden=${forbidden%/}
     [[ $path != "${forbidden:-/}" && $canon != "${forbidden:-/}" ]] \
       || die "$name=$path je systémový nebo sdílený adresář. Použij vlastní podadresář, např. /var/www/pekarna/…"
@@ -179,6 +183,13 @@ resolve_web_paths() {
     || die "DEPLOY_WEB_RELEASES nesmí být adresář, ve kterém leží DEPLOY_WEB_ROOT ($parent_canon). Výchozí je $parent_canon/releases."
   [[ $WEB_ROOT_CANON != "$WEB_RELEASES_CANON"/* ]] || die "DEPLOY_WEB_ROOT nesmí ležet uvnitř DEPLOY_WEB_RELEASES."
   [[ $WEB_RELEASES_CANON != "$WEB_ROOT_CANON"/* ]] || die "DEPLOY_WEB_RELEASES nesmí ležet uvnitř DEPLOY_WEB_ROOT."
+  # Doc root už je symlink na verzi: releases nesmí ležet v ní (verze by se zanořovaly).
+  if [[ -L $root ]]; then
+    local target
+    target=$(canon_path "$root")
+    [[ $WEB_RELEASES_CANON != "$target" && $WEB_RELEASES_CANON != "$target"/* ]] \
+      || die "DEPLOY_WEB_RELEASES nesmí ležet uvnitř aktuální verze webu ($target, cíl DEPLOY_WEB_ROOT)."
+  fi
 }
 
 # Smaže staré verze webu v adresáři $1: jen skutečné podadresáře (ne symlinky) se jménem přesně
