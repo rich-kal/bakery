@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { DomainError } from './errors.js';
-import { canTransition, isCounted, ORDER_STATUSES, type OrderStatus, transition } from './order-status.js';
+import { canTransition, isCounted, ORDER_STATUSES, type OrderStatus, transition, undoPickup } from './order-status.js';
 
 const allowed: ReadonlyArray<[OrderStatus, OrderStatus]> = [
   ['NEW', 'PICKED_UP'],
@@ -39,5 +39,45 @@ describe('pravidlo 4: přechody stavů objednávky', () => {
 
   it('do kapacity a plánu se počítá jen NEW a PICKED_UP', () => {
     expect(ORDER_STATUSES.filter(isCounted)).toEqual(['NEW', 'PICKED_UP']);
+  });
+});
+
+describe('oprava vyzvednutí u pultu (undoPickup, výjimka z pravidla 4 jen pro personál)', () => {
+  // Zimní čas: Praha = UTC+1. Vyzvednuto v pátek 11. 12. 2026 v 8:15 Praha.
+  const pickedUpAt = new Date('2026-12-11T07:15:00Z');
+
+  it('PICKED_UP → NEW týž den v Praze, i těsně před půlnocí', () => {
+    expect(undoPickup('PICKED_UP', pickedUpAt, new Date('2026-12-11T07:16:00Z'))).toBe('NEW');
+    expect(undoPickup('PICKED_UP', pickedUpAt, new Date('2026-12-11T22:59:59Z'))).toBe('NEW'); // 23:59:59 Praha
+  });
+
+  it('druhý den v Praze už ne (00:00 Praha je 23:00 UTC předchozího dne)', () => {
+    expect(() => undoPickup('PICKED_UP', pickedUpAt, new Date('2026-12-11T23:00:00Z'))).toThrow(
+      expect.objectContaining({
+        code: 'INVALID_TRANSITION',
+        details: expect.objectContaining({ reason: 'NOT_SAME_DAY' }),
+      }),
+    );
+  });
+
+  it('bez času vyzvednutí nejde ověřit „týž den“ → odmítne', () => {
+    expect(() => undoPickup('PICKED_UP', null, pickedUpAt)).toThrow(
+      expect.objectContaining({ details: expect.objectContaining({ reason: 'NOT_SAME_DAY' }) }),
+    );
+  });
+
+  it.each(['NEW', 'NO_SHOW', 'CANCELLED'] as const)('%s → NEW odmítne (NOT_PICKED_UP)', (from) => {
+    let error: unknown;
+    try {
+      undoPickup(from, pickedUpAt, pickedUpAt);
+    } catch (e) {
+      error = e;
+    }
+    expect(error).toBeInstanceOf(DomainError);
+    expect(error).toMatchObject({ code: 'INVALID_TRANSITION', details: { from, to: 'NEW', reason: 'NOT_PICKED_UP' } });
+  });
+
+  it('obecný přechod PICKED_UP → NEW zůstává zakázaný', () => {
+    expect(canTransition('PICKED_UP', 'NEW')).toBe(false);
   });
 });
