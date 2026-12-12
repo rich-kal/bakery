@@ -2,7 +2,7 @@
 
 > „Lidé nám volají, aby si zarezervovali chleba a pečivo. Spravovat rezervace a počítat, co napéct, nám zabírá spoustu času.“
 
-Webová aplikace pro malou pekárnu: zákazník si z mobilu sám zarezervuje pečivo, pekař ráno vidí jedno číslo na výrobek a prodavačka u pultu rychle najde a odškrtne objednávku.
+Webová aplikace pro malou pekárnu: zákazník si z mobilu sám zarezervuje pečivo, pekař ráno vidí jedno číslo na výrobek a prodavačka u pultu rychle najde a odškrtne objednávku. Původní zadání je v [`CLAUDE.md`](CLAUDE.md).
 
 **Stav nasazení:** aplikace poběží na <https://pekarna.berich.cz>. Zatím tam **neběží**: skripty a dokumentace nasazení jsou hotové ([#59](https://github.com/rich-kal/bakery/pull/59)), čeká se na přípravu serveru adminem (DNS, vhost, databáze) podle [`docs/ops/zadani-pro-admina.md`](docs/ops/zadani-pro-admina.md). Do té doby jde demo spustit lokálně (níže).
 
@@ -53,12 +53,18 @@ npm run dev              # API 127.0.0.1:3200 + web http://127.0.0.1:4300
 npm run lint    # ESLint, Prettier, typy
 npm test        # unit testy API a webu + pojistka e2e databáze
 npm run build
-DATABASE_URL=postgresql://pekarna:pekarna@localhost:5432/pekarna?schema=public npm test -w @pekarna/api   # i testy proti DB
-E2E_DATABASE_URL=postgresql://pekarna:pekarna@localhost:5432/pekarna_e2e?schema=public npm run e2e       # Playwright
+# Testy proti DB: samostatná DB pekarna_test (port podle .env); migrace ji založí
+export DATABASE_URL=postgresql://pekarna:pekarna@localhost:5432/pekarna_test?schema=public
+npm run db:migrate:deploy
+npm test -w @pekarna/api
+unset DATABASE_URL
+
+# E2E (Playwright), port DB podle .env; PORT=4239 kvůli #60
+PORT=4239 E2E_DATABASE_URL=postgresql://pekarna:pekarna@localhost:5432/pekarna_e2e?schema=public npm run e2e
 ```
 
-- **Testy proti DB** (souběh objednávek, výdej, přihlášení, schéma, seed) běží jen s `DATABASE_URL` v prostředí procesu, `.env` je nenačítá. V CI běží vždy.
-- **E2E** projde hlavní tok na mobilu (375 px) a tabletu s pevným časem. Databázi `*_e2e` při každém běhu smaže, proto jiný název ani vývojovou DB nepustí. Potřebuje Chromium pro Playwright (`npx playwright install chromium`). S `.env` zkopírovaným z `.env.example` je zatím potřeba `PORT=4239 npm run e2e`, jinak web dev server převezme `PORT=3200` z `.env` ([#60](https://github.com/rich-kal/bakery/issues/60)). Podrobně [`docs/e2e.md`](docs/e2e.md).
+- **Testy proti DB** (souběh objednávek, výdej, přihlášení, schéma, seed) běží jen s `DATABASE_URL` v prostředí procesu, `.env` je nenačítá. V CI běží vždy. Potřebují jen migrované schéma, seed ne; testy si data zakládají samy, ale do DB zapisují, proto ne vývojová `pekarna`. `prisma migrate deploy` přednostně bere `DATABASE_URL` z prostředí a chybějící databázi vytvoří.
+- **E2E** projde hlavní tok na mobilu (375 px) a tabletu s pevným časem. Databázi `*_e2e` při každém běhu smaže, proto jiný název ani vývojovou DB nepustí. Potřebuje Chromium pro Playwright (`npx playwright install chromium`). `PORT=4239` je v příkazu kvůli chybě [#60](https://github.com/rich-kal/bakery/issues/60): bez něj web dev server převezme `PORT=3200` z `.env` a start skončí timeoutem. Podrobně [`docs/e2e.md`](docs/e2e.md).
 - Podrobnosti pro vývojáře (všechny skripty, API, demo data, generovaný klient): [`docs/vyvoj.md`](docs/vyvoj.md).
 
 ## Architektura
@@ -72,7 +78,7 @@ flowchart LR
   CF[Cloudflare<br/>DNS + TLS]
   subgraph server[Vlastní server, bez Dockeru]
     A[Apache vhost<br/>pekarna.berich.cz]
-    W[(Statický Angular build<br/>SPA fallback)]
+    W[Statický Angular build<br/>SPA fallback]
     N[NestJS API pod pm2<br/>127.0.0.1:3200]
     P[(PostgreSQL 17<br/>DB pekarna)]
   end
@@ -109,8 +115,8 @@ flowchart LR
 | **Peníze v haléřích (`int`), den jako `CalendarDate`** ([PR #22](https://github.com/rich-kal/bakery/pull/22), [PR #23](https://github.com/rich-kal/bakery/pull/23))   | Žádné zaokrouhlovací chyby floatu. Den vyzvednutí je řetězec `YYYY-MM-DD`, ne `Date`: „den“ pak nezávisí na časové zóně, ve které se čte (Prisma vrací `@db.Date` jako půlnoc UTC). Okamžiky (uzávěrka, teď) počítá doména v `Europe/Prague`, testy běží i pod jinou `TZ` procesu a přes přechody na letní a zimní čas.                                               |
 | **Personál smí i dnešek** ([PR #23](https://github.com/rich-kal/bakery/pull/23))                                                                                      | Rozhodnutí vlastníka po review: zákazník objednává nejdřív na zítřek a do uzávěrky, ale u pultu a po telefonu se objednává i na dnes. Personál uzávěrce nepodléhá, otevírací a zavřené dny platí i pro něj.                                                                                                                                                           |
 | **Kód rezervace bez zaměnitelných znaků** ([PR #23](https://github.com/rich-kal/bakery/pull/23))                                                                      | Kód se diktuje do telefonu a čte z papírku i staršími lidmi: abeceda `23456789ACDEFHJKMNPRTUVWXY` vypouští `0 O Q 1 I L` a z dvojic jako `5/S` nechává číslici. Unikátnost v rámci dne hlídá DB.                                                                                                                                                                      |
-| **Zúžení na Demo MVP** ([milestone](https://github.com/rich-kal/bakery/milestone/9), [PR #41](https://github.com/rich-kal/bakery/pull/41))                            | Hodnotí se uvažování, ne množství kódu. Raději jeden tok, který funguje celý včetně nasazení a e2e testu, než všechny obrazovky ze zadání bez testů. Zbytek je v issues a milestones Fáze 3–8.                                                                                                                                                                        |
-| **Nasazení bez Dockeru, jako ostatní aplikace na serveru** ([PR #2](https://github.com/rich-kal/bakery/pull/2), [PR #59](https://github.com/rich-kal/bakery/pull/59)) | Server už provozuje další Node aplikace pod pm2 za Apache a PostgreSQL 17. Jeden způsob provozu je levnější než nový. Docker jen lokálně a v CI.                                                                                                                                                                                                                      |
+| **Zúžení na Demo MVP** ([milestone](https://github.com/rich-kal/bakery/milestone/9), [PR #41](https://github.com/rich-kal/bakery/pull/41))                            | Hodnotí se uvažování, ne množství kódu. Raději jeden tok, který funguje celý včetně připraveného nasazení a e2e testu, než všechny obrazovky ze zadání bez testů. Zbytek je v issues a milestones Fáze 3–8.                                                                                                                                                           |
+| **Nasazení bez Dockeru, jako ostatní aplikace na serveru** ([PR #2](https://github.com/rich-kal/bakery/pull/2), [PR #59](https://github.com/rich-kal/bakery/pull/59)) | Server už provozuje další Node aplikace pod pm2 za Apache a PostgreSQL 17. Jeden způsob provozu pro všechny aplikace je levnější než zavádět nový. Docker jen lokálně a v CI.                                                                                                                                                                                         |
 
 ## Jak vznikal
 
@@ -126,7 +132,7 @@ Co review a testy zachytily, než se to dostalo do `main`:
 - **[PR #54](https://github.com/rich-kal/bakery/pull/54), výdej**: při pomalé odpovědi API se smazal rozepsaný text v hledání a Enter mohl vydat **cizí objednávku**. Po opravě re-review našlo regresi: starší načtení seznamu přepsalo právě odškrtnutou objednávku zpět na „Čeká“.
 - **[PR #58](https://github.com/rich-kal/bakery/pull/58), e2e**: pojistka proti smazání vývojové DB šla obejít (`localhost` vs. `127.0.0.1`, `CI=1`). Teď e2e pustí jen DB s názvem `*_e2e`/`*_test`, která není `DATABASE_URL`, bez výjimky pro CI, s unit testy.
 - **[PR #59](https://github.com/rich-kal/bakery/pull/59), deploy**: úklid starých verzí webu mohl při špatně nastavené cestě smazat cizí adresáře (např. jiný web na serveru). Po opravě re-review zjistilo, že cesta s `//` obešla kontroly cest. Obojí má testy v CI.
-- Selhaly i sami agenti a pravidla se podle toho zpřísnila: reviewer přepnul hlavní pracovní strom ([PR #41](https://github.com/rich-kal/bakery/pull/41)), builder přepsal popis cizího PR a jiný ukončoval procesy podle portu ([PR #52](https://github.com/rich-kal/bakery/pull/52)).
+- Selhali i sami agenti a pravidla se podle toho zpřísnila: reviewer přepnul hlavní pracovní strom ([PR #41](https://github.com/rich-kal/bakery/pull/41)), builder přepsal popis cizího PR a jiný ukončoval procesy podle portu ([PR #52](https://github.com/rich-kal/bakery/pull/52)).
 
 ## Co dál
 
