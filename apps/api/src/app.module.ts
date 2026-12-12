@@ -10,6 +10,7 @@ import { loadConfig } from './config.js';
 import { HealthController } from './health/health.controller.js';
 import { loggerParams } from './logger.js';
 import { OrdersModule } from './orders/orders.module.js';
+import { PickupModule } from './pickup/pickup.module.js';
 import { PrismaModule } from './prisma/prisma.module.js';
 import { ProductionModule } from './production/production.module.js';
 
@@ -32,6 +33,7 @@ export class AppModule {
         CatalogModule,
         BakeryModule,
         OrdersModule,
+        PickupModule,
         ProductionModule,
       ],
       controllers: [HealthController],
