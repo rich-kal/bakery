@@ -23,6 +23,7 @@ import {
   findByFullCode,
   formatPrice,
   groupBySlot,
+  isCountryPrefixOnly,
   pragueNow,
   statusLabel,
   summarize,
@@ -127,6 +128,11 @@ const SEARCH_ID = 'pickup-search';
               >
             }
             <span class="text-ink-muted">z {{ summary().total }} objednávek</span>
+          </p>
+        }
+        @if (prefixOnly()) {
+          <p class="mt-1 font-semibold" data-testid="pickup-prefix-hint">
+            Předvolbu +420 má každé číslo, proto se ukazují všechny objednávky. Pište dál číslo telefonu.
           </p>
         }
         <p class="mt-2 font-semibold empty:hidden" role="status" aria-live="polite" data-testid="pickup-announce">
@@ -302,6 +308,13 @@ export class PickupPage implements AfterViewInit {
   readonly loading = signal(false);
   readonly loadError = signal<unknown>(null);
   private loadSub: Subscription | null = null;
+  /**
+   * Počítadlo lokálních zápisů (začátek i konec každého Vyzvednuto/Vrátit). Seznam, jehož načítání
+   * začalo před posledním zápisem, je zastaralý a nesmí přepsat optimistický ani uložený stav.
+   */
+  private writes = 0;
+  /** Výsledek načtení se zahodil kvůli zápisu: načíst znovu, jakmile žádný zápis nečeká. */
+  private reloadAfterWrites = false;
   private loadedDate: string | undefined = undefined;
   private readonly tick = signal(0);
 
@@ -327,6 +340,8 @@ export class PickupPage implements AfterViewInit {
   readonly matches = computed(() => filterOrders(this.view()?.orders ?? [], this.query()));
   readonly groups = computed(() => groupBySlot(this.matches(), this.isToday() ? this.now().minute : null));
   readonly summary = computed(() => summarize(this.view()?.orders ?? []));
+  /** Dotaz je jen předvolba (+420): stejně jako API vyhoví všem, proto nápověda. */
+  readonly prefixOnly = computed(() => isCountryPrefixOnly(this.query()));
 
   readonly formatDayLong = formatDayLong;
   readonly formatPrice = formatPrice;
@@ -343,6 +358,7 @@ export class PickupPage implements AfterViewInit {
         this.loadedDate = date;
         if (invalid) {
           this.loadSub?.unsubscribe();
+          this.loading.set(false);
         } else {
           this.load();
         }
@@ -369,7 +385,7 @@ export class PickupPage implements AfterViewInit {
       this.pending().size === 0 &&
       !this.loading()
     ) {
-      this.load();
+      this.load(true);
     }
   }
 
@@ -441,11 +457,30 @@ export class PickupPage implements AfterViewInit {
     this.load();
   }
 
-  private load(): void {
+  /**
+   * Načte seznam dne. Výsledek se použije, jen když během načítání neproběhl ani nečeká žádný
+   * lokální zápis; jinak by starý seznam vrátil právě vydanou objednávku na „Čeká“ (a Enter by ji
+   * vydal znovu). Zahozený výsledek se načte znovu, až zápisy doběhnou.
+   * `fromTick`: pravidelné obnovení – po úspěchu smaže starou hlášku z dřívější akce nahoře.
+   */
+  private load(fromTick = false): void {
     this.loadSub?.unsubscribe();
     this.loading.set(true);
+    const startedAt = this.writes;
     this.loadSub = this.api.getPickupList({ date: this.loadedDate }).subscribe({
       next: (list) => {
+        if (this.writes !== startedAt || this.pending().size > 0) {
+          this.loading.set(false);
+          if (this.pending().size > 0) {
+            this.reloadAfterWrites = true;
+          } else {
+            this.load(fromTick);
+          }
+          return;
+        }
+        if (fromTick) {
+          this.searchAlert.set('');
+        }
         this.view.set(list);
         this.loadedAt.set(this.clock());
         this.loadError.set(null);
@@ -486,14 +521,21 @@ export class PickupPage implements AfterViewInit {
       return;
     }
     const target: OrderStatus = action === 'pickup' ? 'PICKED_UP' : 'NEW';
+    this.writes++;
+    if (this.loading()) {
+      // Rozběhnuté načtení by doběhlo se stavem před tímto zápisem: zrušit, načíst po zápisu.
+      this.loadSub?.unsubscribe();
+      this.loading.set(false);
+      this.reloadAfterWrites = true;
+    }
     this.setPending(order.id, true);
     this.setError(order.id, null);
     this.announcement.set('');
     this.replace({ ...order, status: target, pickedUpAt: action === 'pickup' ? this.clock().toISOString() : null });
     request.subscribe({
       next: (saved) => {
-        this.setPending(order.id, false);
         this.replace(saved);
+        this.settle(order.id);
         this.announcement.set(
           action === 'pickup'
             ? `${saved.code} (${saved.customerName}) vyzvednuto.`
@@ -502,9 +544,9 @@ export class PickupPage implements AfterViewInit {
         onSuccess?.();
       },
       error: (err: unknown) => {
-        this.setPending(order.id, false);
         this.replace(order);
         if (isUnauthenticated(err)) {
+          this.settle(order.id);
           return; // přesměrování řeší authInterceptor
         }
         const text = errorText(err, action);
@@ -512,12 +554,23 @@ export class PickupPage implements AfterViewInit {
           // Stav se mezitím změnil jinde (jiný tablet, storno, job NO_SHOW): karta po obnovení
           // může zmizet, proto hláška nahoře a ne u karty.
           this.searchAlert.set(`${order.code} (${order.customerName}): ${text}`);
-          this.load();
+          this.reloadAfterWrites = true;
         } else {
           this.setError(order.id, text);
         }
+        this.settle(order.id);
       },
     });
+  }
+
+  /** Zápis doběhl. Když už žádný nečeká a načtení se odložilo, načíst aktuální seznam. */
+  private settle(id: string): void {
+    this.writes++;
+    this.setPending(id, false);
+    if (this.pending().size === 0 && this.reloadAfterWrites) {
+      this.reloadAfterWrites = false;
+      this.load();
+    }
   }
 
   private replace(order: PickupOrderDto): void {

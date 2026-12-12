@@ -500,4 +500,119 @@ describe('PickupPage', () => {
     await fixture.whenStable();
     expect(codes()).toHaveLength(3);
   });
+
+  describe('souběh načtení seznamu se zápisem', () => {
+    /** Odpovědi na načtení seznamu postupně; každá je funkce, aby mohla vracet Subject. */
+    function queue(...responses: (() => Observable<PickupListDto>)[]) {
+      let call = 0;
+      return () => responses[Math.min(call++, responses.length - 1)]!();
+    }
+    const picked = () => list([petr, order({ status: 'PICKED_UP', pickedUpAt: '2026-12-11T09:00:00Z' }), eva]);
+
+    beforeEach(() => {
+      vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+    });
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    it('rozběhnuté obnovení z časovače nepřepíše právě vydanou objednávku', async () => {
+      const stale = new Subject<PickupListDto>();
+      const { fixture, card, click, getPickupList, enter, type, markPickedUp } = await render({
+        getPickupList: queue(
+          () => of(list()),
+          () => stale,
+          () => of(picked()),
+        ),
+      });
+      vi.advanceTimersByTime(REFRESH_EVERY_TICKS * TICK_MS); // GET visí
+      await fixture.whenStable();
+
+      await click(card('K7P2')!.querySelector('[data-testid="pickup-button"]')); // POST odpoví hned
+      stale.next(list()); // starý seznam s K7P2 „Čeká“
+      stale.complete();
+      await fixture.whenStable();
+
+      expect(card('K7P2')!.getAttribute('data-status')).toBe('PICKED_UP');
+      // Odložené načtení po zápisu proběhlo a potvrdilo stav ze serveru.
+      expect(getPickupList).toHaveBeenCalledTimes(3);
+      // Ochrana „už je vyzvednutá“ dál funguje.
+      await type('K7P2');
+      await enter();
+      expect(markPickedUp).toHaveBeenCalledTimes(1);
+    });
+
+    it('ruční Obnovit během čekání na uložení nevrátí stav; po uložení se načte znovu', async () => {
+      const response = new Subject<PickupOrderDto>();
+      const { fixture, el, card, click, getPickupList } = await render({
+        getPickupList: queue(
+          () => of(list()),
+          () => of(list()), // odpověď z doby před uložením
+          () => of(picked()),
+        ),
+        markPickedUp: () => response,
+      });
+      await click(card('K7P2')!.querySelector('[data-testid="pickup-button"]'));
+      const refresh = [...el.querySelectorAll('button')].find((b) => b.textContent?.includes('Obnovit seznam'))!;
+      await click(refresh);
+
+      expect(getPickupList).toHaveBeenCalledTimes(2);
+      expect(card('K7P2')!.getAttribute('data-status')).toBe('PICKED_UP');
+
+      response.next(order({ status: 'PICKED_UP', pickedUpAt: '2026-12-11T09:00:00Z' }));
+      response.complete();
+      await fixture.whenStable();
+
+      expect(getPickupList).toHaveBeenCalledTimes(3);
+      expect(card('K7P2')!.getAttribute('data-status')).toBe('PICKED_UP');
+    });
+
+    it('načtení po 409 jedné objednávky počká, až doběhne uložení jiné', async () => {
+      const slow = new Subject<PickupOrderDto>();
+      const { fixture, card, click, getPickupList } = await render({
+        getPickupList: queue(
+          () => of(list()),
+          () => of(list([petr, order({ status: 'PICKED_UP', pickedUpAt: '2026-12-11T09:00:00Z' })])),
+        ),
+        markPickedUp: (p) =>
+          p.id === 'o-jana' ? slow : throwError(() => conflict({ from: 'CANCELLED', to: 'PICKED_UP' })),
+      });
+      await click(card('K7P2')!.querySelector('[data-testid="pickup-button"]')); // čeká
+      await click(card('R4TW')!.querySelector('[data-testid="pickup-button"]')); // 409
+
+      expect(getPickupList).toHaveBeenCalledTimes(1);
+      expect(card('K7P2')!.getAttribute('data-status')).toBe('PICKED_UP');
+
+      slow.next(order({ status: 'PICKED_UP', pickedUpAt: '2026-12-11T09:00:00Z' }));
+      slow.complete();
+      await fixture.whenStable();
+
+      expect(getPickupList).toHaveBeenCalledTimes(2);
+      expect(card('R4TW')).toBeNull();
+      expect(card('K7P2')!.getAttribute('data-status')).toBe('PICKED_UP');
+    });
+
+    it('úspěšné pravidelné obnovení smaže starou hlášku z předchozí akce', async () => {
+      const { fixture, card, click, text } = await render({
+        lists: [list(), list([petr, eva])],
+        markPickedUp: () => throwError(() => conflict({ from: 'CANCELLED', to: 'PICKED_UP' })),
+      });
+      await click(card('K7P2')!.querySelector('[data-testid="pickup-button"]'));
+      expect(text('[data-testid="pickup-search-alert"]')).toContain('je zrušená');
+
+      vi.advanceTimersByTime(REFRESH_EVERY_TICKS * TICK_MS);
+      await fixture.whenStable();
+      expect(text('[data-testid="pickup-search-alert"]')).toBe('');
+    });
+  });
+
+  it('dotaz jen s předvolbou ukáže nápovědu (filtr jako API)', async () => {
+    const { type, text, codes } = await render();
+    await type('+420');
+    expect(text('[data-testid="pickup-prefix-hint"]')).toContain('Předvolbu +420 má každé číslo');
+    // Stejně jako API: „420“ je část telefonu, vyhoví všem číslům s předvolbou.
+    expect(codes()).toContain('K7P2');
+    await type('+420 777');
+    expect(text('[data-testid="pickup-prefix-hint"]')).toBe('');
+  });
 });
