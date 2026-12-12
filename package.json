@@ -13,9 +13,10 @@
   },
   "scripts": {
     "dev": "concurrently --names api,web --prefix-colors blue,magenta --kill-others-on-fail \"npm run dev -w @pekarna/api\" \"npm run dev -w @pekarna/web\"",
-    "lint": "eslint . && prettier --check . && npm run lint --workspaces --if-present",
+    "lint": "eslint . && prettier --check . && npm run lint --workspaces --if-present && tsc --noEmit -p e2e/tsconfig.json",
     "test": "npm run test --workspaces --if-present",
     "build": "npm run build --workspaces --if-present",
+    "e2e": "playwright test",
     "db:migrate:deploy": "npm run db:migrate:deploy --workspaces --if-present",
     "db:seed": "npm run db:seed -w @pekarna/api --",
     "api:spec": "npm run spec -w @pekarna/api",
@@ -24,6 +25,7 @@
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
+    "@playwright/test": "1.63.0",
     "concurrently": "^10.1.0",
     "eslint": "^10.16.0",
     "globals": "^17.15.0",
