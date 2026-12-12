@@ -19,6 +19,9 @@ jobs:
       TZ: Europe/Prague
       # Jen pro testy v CI (min. 32 znaků), není to tajemství.
       JWT_SECRET: ci-testovaci-jwt-tajemstvi-neni-tajne-0123456789
+      # E2E (Playwright) smaže a naplní seedem tuto DB; v CI je to stejná jednorázová DB jako pro unit testy
+      # (e2e běží až po nich). Hesla demo účtů si playwright.config.ts pro běh vygeneruje.
+      E2E_DATABASE_URL: postgresql://ci:ci@localhost:5432/ci?schema=public
 
     services:
       postgres:

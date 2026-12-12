@@ -118,7 +118,7 @@ Chyba nalezená mimo PR → issue *Bug*. Nápad mimo rozsah → issue *Nápad* s
 ## UI testování
 
 - **Lokálně (agent `ui-tester`)**: pustí stack (`docker compose up -d` pro lokální Postgres + `npm run dev`), projde scénáře z issue a PR v prohlížeči přes Chrome DevTools MCP (headless) nebo vestavěný prohlížeč. Výstup: report jako komentář v PR, screenshoty mimo repozitář.
-- **V CI (Playwright)**: deterministický e2e test hlavního toku *zákazník objedná → objeví se ve výrobě → výdej odškrtne*, viewport mobilu i tabletu.
+- **V CI (Playwright)**: deterministický e2e test hlavního toku *zákazník objedná → objeví se ve výrobě → výdej odškrtne*, viewport mobilu i tabletu. Lokálně `npm run e2e` (s `E2E_DATABASE_URL`), podrobně v [`e2e.md`](e2e.md).
 
 Agent zkoumá a hledá, co test nepokryje; Playwright hlídá regresi.
 
