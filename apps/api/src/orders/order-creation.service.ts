@@ -147,6 +147,9 @@ export class OrderCreationService {
         note: order.note,
         source: origin.source,
         cancelToken: this.secrets.cancelToken(),
+        // Čas vytvoření z Clock (ne DB `now()`): „po uzávěrce“ v plánu výroby se počítá z createdAt
+        // a musí sedět s časem, podle kterého se kontrolovala uzávěrka (i s pevným časem v testech).
+        createdAt: this.clock.now(),
         items: {
           create: items.map((item) => ({
             productId: item.productId,

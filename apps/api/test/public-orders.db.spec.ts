@@ -165,6 +165,8 @@ describe.runIf(databaseUrl)('POST /api/public/orders proti DB', () => {
       status: 'NEW',
     });
     expect(saved.pickupDate).toEqual(toDbDate(pickupDate));
+    // Čas vytvoření je z Clock, ne z hodin DB (počítání objednávek po uzávěrce).
+    expect(saved.createdAt).toEqual(now);
     // Cena v okamžiku objednávky: pozdější zdražení se na položce neprojeví.
     await db.product.update({ where: { id: rohlik.id }, data: { priceHalere: 400 } });
     const item = await db.orderItem.findFirstOrThrow({ where: { orderId: saved.id, productId: rohlik.id } });
