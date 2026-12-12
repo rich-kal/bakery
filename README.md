@@ -24,17 +24,18 @@ Databázi zastavíš `docker compose down` (data zůstanou ve volume `pekarna_pe
 
 ### Skripty
 
-| Příkaz                      | Co dělá                                                       |
-| --------------------------- | ------------------------------------------------------------- |
-| `npm run dev`               | vývojové servery API a webu paralelně                         |
-| `npm run lint`              | ESLint + kontrola formátování Prettierem + lint balíčků       |
-| `npm test`                  | unit testy všech balíčků                                      |
-| `npm run build`             | build všech balíčků                                           |
-| `npm run db:migrate:deploy` | aplikuje databázové migrace                                   |
-| `npm run db:seed`           | smaže a znovu vytvoří demo data (viz [Demo data](#demo-data)) |
-| `npm run api:spec`          | zapíše OpenAPI dokument do `libs/api-client/openapi.json`     |
-| `npm run api:client`        | vygeneruje Angular klienta do `libs/api-client/src/generated` |
-| `npm run format`            | přeformátuje repo Prettierem                                  |
+| Příkaz                      | Co dělá                                                                                                        |
+| --------------------------- | -------------------------------------------------------------------------------------------------------------- |
+| `npm run dev`               | vývojové servery API a webu paralelně                                                                          |
+| `npm run lint`              | ESLint + kontrola formátování Prettierem + lint balíčků                                                        |
+| `npm test`                  | unit testy všech balíčků                                                                                       |
+| `npm run build`             | build všech balíčků                                                                                            |
+| `npm run e2e`               | e2e test hlavního toku (Playwright); potřebuje `E2E_DATABASE_URL` s DB `*_e2e`, viz [docs/e2e.md](docs/e2e.md) |
+| `npm run db:migrate:deploy` | aplikuje databázové migrace                                                                                    |
+| `npm run db:seed`           | smaže a znovu vytvoří demo data (viz [Demo data](#demo-data))                                                  |
+| `npm run api:spec`          | zapíše OpenAPI dokument do `libs/api-client/openapi.json`                                                      |
+| `npm run api:client`        | vygeneruje Angular klienta do `libs/api-client/src/generated`                                                  |
+| `npm run format`            | přeformátuje repo Prettierem                                                                                   |
 
 Stejné kroky (`npm ci`, `lint`, `build`, `db:migrate:deploy`, `test`) běží v CI ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)), navíc kontrola, že commitnutý OpenAPI dokument a klient odpovídají API (viz níže).
 
