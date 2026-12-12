@@ -1,60 +1,99 @@
 import {
   filterOrders,
-  fold,
-  formatPhone,
+  findByFullCode,
+  foldText,
   formatPrice,
   groupBySlot,
-  matchesQuery,
+  matchesPickupQuery,
+  parsePickupQuery,
   pragueNow,
   slotLabel,
   summarize,
 } from './pickup-view';
 
+// Stejné případy jako apps/api/src/pickup/pickup-search.spec.ts (web musí najít totéž co API).
+// Telefon je ve tvaru, jak ho posílá API výdeje (formátovaný pro zobrazení).
 const jana = { code: 'K7P2', customerName: 'Jana Nováková', phone: '+420 777 123 456' };
-const petr = { code: 'M3XA', customerName: 'Petr Šťastný', phone: '602987654' };
+const petr = { code: 'X3MZ', customerName: 'Petr Šťastný', phone: '+420 602 987 654' };
 
-describe('fold', () => {
-  it('odstraní diakritiku a velká písmena', () => {
-    expect(fold('  Šťastný Nováková ')).toBe('stastny novakova');
+const find = (q: string) => [jana, petr].filter((o) => matchesPickupQuery(o, parsePickupQuery(q)!)).map((o) => o.code);
+
+describe('hledání objednávky u výdeje (shodné s API)', () => {
+  it('prázdný dotaz (nebo jen mezery) = bez filtru', () => {
+    expect(parsePickupQuery(undefined)).toBeNull();
+    expect(parsePickupQuery('   ')).toBeNull();
+    expect(filterOrders([jana, petr], '  ')).toEqual([jana, petr]);
   });
-});
 
-describe('matchesQuery', () => {
-  it('prázdný dotaz vyhoví všem', () => {
-    expect(matchesQuery(jana, '  ')).toBe(true);
+  it('foldText: bez diakritiky, malými, jedna mezera', () => {
+    expect(foldText('  Petr   ŠŤASTNÝ ')).toBe('petr stastny');
+    expect(foldText('Řehoř Žluťoučký')).toBe('rehor zlutoucky');
   });
 
   it('kód bez ohledu na velikost písmen, celý i začátek', () => {
-    expect(matchesQuery(jana, 'k7p2')).toBe(true);
-    expect(matchesQuery(jana, 'K7')).toBe(true);
-    expect(matchesQuery(petr, 'k7p2')).toBe(false);
+    expect(find('k7p2')).toEqual(['K7P2']);
+    expect(find('K7P2')).toEqual(['K7P2']);
+    expect(find('x3')).toEqual(['X3MZ']);
   });
 
-  it('jméno bez diakritiky i s ní, část jména', () => {
-    expect(matchesQuery(jana, 'novakova')).toBe(true);
-    expect(matchesQuery(jana, 'Nováková')).toBe(true);
-    expect(matchesQuery(petr, 'stast')).toBe(true);
-    expect(matchesQuery(petr, 'jana')).toBe(false);
+  it('kód jen jako začátek, ne uprostřed („7P“ nenajde K7P2)', () => {
+    expect(find('7p')).toEqual([]);
   });
 
-  it('část telefonu s mezerou i bez, s +420 i bez', () => {
-    expect(matchesQuery(jana, '777 12')).toBe(true);
-    expect(matchesQuery(jana, '77712')).toBe(true);
-    expect(matchesQuery(jana, '+420 777 123 456')).toBe(true);
-    expect(matchesQuery(jana, '777123456')).toBe(true);
-    expect(matchesQuery(petr, '602 987')).toBe(true);
-    expect(matchesQuery(petr, '777 12')).toBe(false);
+  it('kód s číslicemi nehledá v telefonu („72“ by jinak našlo náhodná čísla)', () => {
+    expect(parsePickupQuery('k7p2')!.phoneDigits).toBeNull();
   });
 
-  it('telefon chce aspoň 3 číslice (2 číslice by našly skoro každého)', () => {
-    expect(matchesQuery(jana, '77')).toBe(false);
+  it('část jména bez diakritiky a velikosti písmen, i s více mezerami', () => {
+    expect(find('novak')).toEqual(['K7P2']);
+    expect(find('NOVÁK')).toEqual(['K7P2']);
+    expect(find('stastn')).toEqual(['X3MZ']);
+    expect(find('jana nov')).toEqual(['K7P2']);
+    expect(find('jana   nov')).toEqual(['K7P2']);
+  });
+
+  it.each([
+    '777 123',
+    '777123456',
+    '+420 777 123 456',
+    '420777123456',
+    '00420 777-123-456',
+    '(777) 123',
+    '+420 77',
+    '777.123',
+    '777 12',
+  ])('telefon „%s“ najde Janu', (q) => {
+    expect(find(q)).toEqual(['K7P2']);
+  });
+
+  it('telefon: část čísla s předvolbou', () => {
+    expect(find('+420 602 987')).toEqual(['X3MZ']);
+  });
+
+  it('telefon: méně než 3 číslice nehledá (našlo by skoro každé číslo)', () => {
+    expect(parsePickupQuery('77')!.phoneDigits).toBeNull();
+    expect(find('77')).toEqual([]);
+  });
+
+  it('nic neodpovídá → prázdný výsledek', () => {
+    expect(find('svoboda')).toEqual([]);
+    expect(find('111 222')).toEqual([]);
   });
 });
 
-describe('filterOrders', () => {
-  it('vrátí jen shody v původním pořadí', () => {
-    expect(filterOrders([jana, petr], 'petr')).toEqual([petr]);
-    expect(filterOrders([jana, petr], '')).toEqual([jana, petr]);
+describe('findByFullCode (rychlý výdej Enterem)', () => {
+  it('najde jen celý kód bez ohledu na velikost písmen a okolní mezery', () => {
+    expect(findByFullCode([jana, petr], ' k7p2 ')).toBe(jana);
+  });
+
+  it('začátek kódu, jméno ani telefon nestačí', () => {
+    expect(findByFullCode([jana, petr], 'k7p')).toBeNull();
+    expect(findByFullCode([jana, petr], 'jana')).toBeNull();
+    expect(findByFullCode([jana, petr], '777 123')).toBeNull();
+  });
+
+  it('neexistující kód → null', () => {
+    expect(findByFullCode([jana, petr], 'ZZZZ')).toBeNull();
   });
 });
 
@@ -122,10 +161,5 @@ describe('formátování', () => {
   it('cena z haléřů', () => {
     expect(formatPrice(2100).replace(/\s/g, ' ')).toBe('21 Kč');
     expect(formatPrice(2150).replace(/\s/g, ' ')).toBe('21,50 Kč');
-  });
-
-  it('telefon s mezerami', () => {
-    expect(formatPhone('602987654')).toBe('602 987 654');
-    expect(formatPhone('+420 777 123 456')).toBe('+420 777 123 456');
   });
 });

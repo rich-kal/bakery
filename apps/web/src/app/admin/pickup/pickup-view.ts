@@ -3,60 +3,82 @@ import type { OrderStatus, PickupOrderDto } from '@pekarna/api-client';
 /**
  * Logika obrazovky výdeje bez Angularu: hledání, seskupení podle výdejního okna a souhrn.
  * Hledá se v seznamu dne, který už web má (desítky objednávek), takže filtr reaguje
- * na každé písmeno bez čekání na síť. Pravidla odpovídají parametru `q` v `GET /api/pickup`.
+ * na každé písmeno bez čekání na síť. Hledání je převzaté 1:1 z API
+ * (`apps/api/src/pickup/pickup-search.ts`, parametr `q` v `GET /api/pickup`), se stejnými testy:
+ * web a API musí najít totéž.
  */
 
 const ZONE = 'Europe/Prague';
 
-/** Malá písmena bez diakritiky: „Nováková“ → „novakova“. */
-export function fold(value: string): string {
-  return value.normalize('NFD').replace(/\p{M}/gu, '').toLocaleLowerCase('cs').trim();
+type Searchable = Pick<PickupOrderDto, 'code' | 'customerName' | 'phone'>;
+
+/** Text pro porovnání: malá písmena, bez diakritiky, jedna mezera mezi slovy. */
+export function foldText(value: string): string {
+  return value
+    .normalize('NFD')
+    .replace(/\p{Diacritic}/gu, '')
+    .toLowerCase()
+    .replace(/\s+/g, ' ')
+    .trim();
 }
 
-function digits(value: string): string {
-  return value.replace(/\D/g, '');
+/** Dotaz vypadá jako telefon: jen číslice a oddělovače (mezera, +, -, ., /, závorky). */
+const PHONE_QUERY = /^[\d\s+\-./()]+$/;
+/** Kratší číselný dotaz by našel skoro každé číslo. */
+const MIN_PHONE_DIGITS = 3;
+/** Kód rezervace má 4 znaky bez mezer. */
+const CODE_QUERY = /^[a-z0-9]{1,4}$/i;
+const CODE_LENGTH = 4;
+
+export interface PickupQuery {
+  /** Kód velkými písmeny (pro začátek kódu), nebo null, když dotaz kódem být nemůže. */
+  code: string | null;
+  /** Text pro hledání ve jménu (bez diakritiky, malými). */
+  name: string;
+  /** Číslice telefonu bez úvodních `00`, nebo null, když dotaz telefonem není. */
+  phoneDigits: string | null;
 }
 
-/** Číslice telefonu bez předvolby +420 / 00420 (jen u čísla delšího než 9 číslic). */
-function nationalDigits(value: string): string {
-  const d = digits(value).replace(/^00/, '');
-  return d.length > 9 && d.startsWith('420') ? d.slice(3) : d;
-}
-
-/** Vypadá dotaz jako telefon? Jen číslice, mezery, „+“, „-“, „/“ a aspoň 3 číslice. */
-function phoneQuery(query: string): string | null {
-  if (!/^[\d\s+\-/()]+$/.test(query)) {
-    return null;
-  }
-  const d = nationalDigits(query);
-  return d.length >= 3 ? d : null;
+/** Rozebere dotaz jednou pro celý seznam. Prázdný dotaz vrátí null (= bez filtru). */
+export function parsePickupQuery(raw: string | undefined): PickupQuery | null {
+  const trimmed = (raw ?? '').trim();
+  if (trimmed === '') return null;
+  const digits = trimmed.replace(/\D/g, '').replace(/^00/, '');
+  return {
+    code: CODE_QUERY.test(trimmed) ? trimmed.toUpperCase() : null,
+    name: foldText(trimmed),
+    phoneDigits: PHONE_QUERY.test(trimmed) && digits.length >= MIN_PHONE_DIGITS ? digits : null,
+  };
 }
 
 /**
- * Shoduje se objednávka s dotazem? Kód (velikost písmen nehraje roli), část jména bez diakritiky,
- * nebo část telefonu (aspoň 3 číslice, s mezerami i s +420). Prázdný dotaz = vše.
+ * Odpovídá objednávka dotazu? Stačí jedna shoda:
+ * - kód: začíná dotazem bez ohledu na velikost písmen (`k7p2`, `k7`);
+ * - jméno: obsahuje dotaz bez diakritiky a velikosti písmen (`novak` najde „Nováková“);
+ * - telefon: číslice dotazu jsou v číslicích telefonu (`420XXXXXXXXX`), takže projde `777 123`,
+ *   `+420 77`, `777.123` i `00420777123456`. Jen u dotazu z číslic a oddělovačů, s aspoň 3 číslicemi.
  */
-export function matchesQuery(order: Pick<PickupOrderDto, 'code' | 'customerName' | 'phone'>, query: string): boolean {
-  const q = fold(query);
-  if (!q) {
-    return true;
-  }
-  const compact = q.replace(/\s+/g, '');
-  if (order.code.toLowerCase().includes(compact)) {
-    return true;
-  }
-  if (fold(order.customerName).includes(q)) {
-    return true;
-  }
-  const phone = phoneQuery(q);
-  return phone !== null && nationalDigits(order.phone).includes(phone);
+export function matchesPickupQuery(order: Searchable, query: PickupQuery): boolean {
+  if (query.code !== null && order.code.toUpperCase().startsWith(query.code)) return true;
+  if (foldText(order.customerName).includes(query.name)) return true;
+  if (query.phoneDigits !== null && order.phone.replace(/\D/g, '').includes(query.phoneDigits)) return true;
+  return false;
 }
 
-export function filterOrders<T extends Pick<PickupOrderDto, 'code' | 'customerName' | 'phone'>>(
-  orders: readonly T[],
-  query: string,
-): T[] {
-  return orders.filter((o) => matchesQuery(o, query));
+export function filterOrders<T extends Searchable>(orders: readonly T[], raw: string): T[] {
+  const query = parsePickupQuery(raw);
+  return query ? orders.filter((o) => matchesPickupQuery(o, query)) : [...orders];
+}
+
+/**
+ * Objednávka, jejíž kód je celý dotaz (4 znaky, bez ohledu na velikost písmen), jinak null.
+ * Kód je unikátní v rámci dne, takže je to nejvýš jedna objednávka. Rychlý výdej Enterem
+ * se řídí jen tímhle: jméno nebo část telefonu může mít jedinou shodu náhodou.
+ */
+export function findByFullCode<T extends Pick<PickupOrderDto, 'code'>>(orders: readonly T[], raw: string): T | null {
+  const q = raw.trim().toUpperCase();
+  if (q.length !== CODE_LENGTH || !CODE_QUERY.test(q)) return null;
+  return orders.find((o) => o.code.toUpperCase() === q) ?? null;
 }
 
 /** „06:30“ → 390 minut od půlnoci; neplatný řetězec → null. */
@@ -166,9 +188,4 @@ export function formatPrice(halere: number): string {
     minimumFractionDigits: halere % 100 === 0 ? 0 : 2,
     maximumFractionDigits: 2,
   }).format(halere / 100);
-}
-
-/** Telefon s mezerami pro čtení: „777123456“ → „777 123 456“; už formátovaný se nemění. */
-export function formatPhone(phone: string): string {
-  return /^\d{9}$/.test(phone) ? phone.replace(/(\d{3})(\d{3})(\d{3})/, '$1 $2 $3') : phone;
 }
