@@ -3,7 +3,7 @@ import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { AuthService, PickupService, type PickupListDto, type PickupOrderDto } from '@pekarna/api-client';
 import { Observable, Subject, of, throwError } from 'rxjs';
-import { PICKUP_CLOCK, PickupPage, errorText } from './pickup-page';
+import { PICKUP_CLOCK, PickupPage, REFRESH_EVERY_TICKS, TICK_MS, errorText } from './pickup-page';
 
 function order(overrides: Partial<PickupOrderDto> = {}): PickupOrderDto {
   return {
@@ -55,6 +55,8 @@ interface Setup {
   lists?: PickupListDto[];
   markPickedUp?: (p: { id: string }) => Observable<PickupOrderDto>;
   undoPickedUp?: (p: { id: string }) => Observable<PickupOrderDto>;
+  /** Vlastní odpovědi na načtení seznamu (jinak `lists` postupně). */
+  getPickupList?: () => Observable<PickupListDto>;
   /** Teď: 10:00 v Praze (okno 9:00–12:00 probíhá). */
   now?: string;
 }
@@ -62,7 +64,7 @@ interface Setup {
 async function render(setup: Setup = {}) {
   const lists = setup.lists ?? [list()];
   let call = 0;
-  const getPickupList = vi.fn(() => of(lists[Math.min(call++, lists.length - 1)]));
+  const getPickupList = vi.fn(setup.getPickupList ?? (() => of(lists[Math.min(call++, lists.length - 1)]!)));
   const markPickedUp = vi.fn(
     setup.markPickedUp ??
       ((p: { id: string }) =>
@@ -94,8 +96,9 @@ async function render(setup: Setup = {}) {
     search.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
     await fixture.whenStable();
   }
-  async function click(button: Element | null) {
-    (button as HTMLButtonElement).click();
+  /** Klepnutí prstem/myší (`detail: 1`); `keyboard` = aktivace z klávesnice (`detail: 0`). */
+  async function click(button: Element | null, keyboard = false) {
+    button!.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: keyboard ? 0 : 1 }));
     await fixture.whenStable();
   }
   const card = (code: string) => el.querySelector<HTMLElement>(`[data-order="${code}"]`);
@@ -241,7 +244,7 @@ describe('PickupPage', () => {
 
     it('409 NOT_SAME_DAY: stav zůstane vyzvednutý a ukáže se proč', async () => {
       const picked = order({ status: 'PICKED_UP', pickedUpAt: '2026-12-10T08:30:00Z' });
-      const { card, click } = await render({
+      const { card, click, text } = await render({
         lists: [list([picked])],
         undoPickedUp: () => throwError(() => conflict({ from: 'PICKED_UP', to: 'NEW', reason: 'NOT_SAME_DAY' })),
       });
@@ -249,7 +252,9 @@ describe('PickupPage', () => {
       await click(card('K7P2')!.querySelector('[data-testid="undo-button"]'));
 
       expect(card('K7P2')!.getAttribute('data-status')).toBe('PICKED_UP');
-      expect(card('K7P2')!.querySelector('[role="alert"]')?.textContent).toContain('Vrátit jde jen v den vyzvednutí');
+      expect(text('[data-testid="pickup-search-alert"]')).toContain(
+        'K7P2 (Jana Nováková): Vrátit jde jen v den vyzvednutí',
+      );
     });
   });
 
@@ -264,20 +269,35 @@ describe('PickupPage', () => {
       await click(card('K7P2')!.querySelector('[data-testid="pickup-button"]'));
 
       expect(getPickupList).toHaveBeenCalledTimes(2);
-      // Zrušená objednávka po obnovení zmizí; souhrn odpovídá aktuálnímu stavu.
+      // Zrušená objednávka po obnovení zmizí; proč, říká hláška nahoře (ne u karty, která zmizela).
       expect(card('K7P2')).toBeNull();
       expect(text('[data-testid="summary-picked"]')).toBe('0');
+      expect(text('[data-testid="pickup-search-alert"]')).toBe(
+        'K7P2 (Jana Nováková): Vyzvednout nejde: objednávka je zrušená. Seznam je obnovený.',
+      );
+    });
+
+    it('404: objednávka zmizela, hláška nahoře', async () => {
+      const { card, click, text } = await render({
+        lists: [list(), list([petr, eva])],
+        markPickedUp: () => throwError(() => new HttpErrorResponse({ status: 404 })),
+      });
+
+      await click(card('K7P2')!.querySelector('[data-testid="pickup-button"]'));
+
+      expect(card('K7P2')).toBeNull();
+      expect(text('[data-testid="pickup-search-alert"]')).toContain('Objednávka už neexistuje');
     });
 
     it('hláška u karty řekne, proč vyzvednout nejde', async () => {
-      const { card, click } = await render({
+      const { card, click, text } = await render({
         markPickedUp: () => throwError(() => conflict({ from: 'NO_SHOW', to: 'PICKED_UP' })),
       });
 
       await click(card('K7P2')!.querySelector('[data-testid="pickup-button"]'));
 
       expect(card('K7P2')!.getAttribute('data-status')).toBe('NEW');
-      expect(card('K7P2')!.querySelector('[role="alert"]')?.textContent).toContain(
+      expect(text('[data-testid="pickup-search-alert"]')).toContain(
         'Vyzvednout nejde: objednávka je vedená jako nevyzvednutá',
       );
     });
@@ -301,13 +321,60 @@ describe('PickupPage', () => {
       expect(card('K7P2')!.getAttribute('data-status')).toBe('PICKED_UP');
     });
 
-    it('při více shodách nic neoznačí a poradí upřesnit hledání', async () => {
+    it('při více shodách nic neoznačí a poradí dopsat celý kód', async () => {
       const { type, enter, markPickedUp, text } = await render();
       await type('a');
       await enter();
 
       expect(markPickedUp).not.toHaveBeenCalled();
-      expect(text('[data-testid="pickup-search-alert"]')).toContain('Upřesněte');
+      expect(text('[data-testid="pickup-search-alert"]')).toContain('jen podle celého kódu');
+    });
+
+    it('jediná shoda podle jména nebo začátku kódu nestačí (vydal by se náhodný zákazník)', async () => {
+      const { type, enter, markPickedUp, codes } = await render();
+      await type('stastny');
+      expect(codes()).toEqual(['M3XA']);
+      await enter();
+      await type('M3X');
+      await enter();
+
+      expect(markPickedUp).not.toHaveBeenCalled();
+    });
+
+    it('hláška zmizí, jakmile prodavačka změní dotaz', async () => {
+      const { type, enter, text } = await render();
+      await type('a');
+      await enter();
+      expect(text('[data-testid="pickup-search-alert"]')).not.toBe('');
+      await type('ab');
+      expect(text('[data-testid="pickup-search-alert"]')).toBe('');
+    });
+
+    it('při pomalé odpovědi nesmaže další rozepsaný kód', async () => {
+      const response = new Subject<PickupOrderDto>();
+      const { type, enter, search, fixture, markPickedUp } = await render({ markPickedUp: () => response });
+      await type('K7P2');
+      await enter();
+      await type('M3');
+
+      response.next(order({ status: 'PICKED_UP', pickedUpAt: '2026-12-11T09:05:00Z' }));
+      response.complete();
+      await fixture.whenStable();
+
+      expect(search.value).toBe('M3');
+      // Další Enter s neúplným kódem nic nevydá.
+      await enter();
+      expect(markPickedUp).toHaveBeenCalledTimes(1);
+    });
+
+    it('jiný den než dnes: Enter nevydává', async () => {
+      const { type, enter, markPickedUp, text } = await render({ now: '2026-12-10T09:00:00Z' });
+      expect(text('[data-testid="pickup-search-hint"]')).toContain('Enter nic nevydává');
+      await type('K7P2');
+      await enter();
+
+      expect(markPickedUp).not.toHaveBeenCalled();
+      expect(text('[data-testid="pickup-search-alert"]')).toContain('jen dnešní');
     });
 
     it('už vyzvednutou znovu neoznačí', async () => {
@@ -351,5 +418,86 @@ describe('PickupPage', () => {
       'other',
     ]);
     expect(el.textContent).toContain('Zpět na dnešek');
+  });
+
+  describe('focus po Vyzvednuto / Vrátit', () => {
+    it('z klávesnice jde focus do hledání (další zákazník)', async () => {
+      const { card, click, search } = await render();
+      await click(card('K7P2')!.querySelector('[data-testid="pickup-button"]'), true);
+      expect(document.activeElement).toBe(search);
+    });
+
+    it('po klepnutí prstem jde focus na kartu (bez vysunutí klávesnice na tabletu)', async () => {
+      const { card, click } = await render();
+      await click(card('K7P2')!.querySelector('[data-testid="pickup-button"]'));
+      expect(document.activeElement).toBe(card('K7P2'));
+    });
+  });
+
+  describe('pravidelné obnovení', () => {
+    beforeEach(() => {
+      vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+    });
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    const refresh = REFRESH_EVERY_TICKS * TICK_MS;
+
+    it('každou minutu načte seznam znovu', async () => {
+      const { getPickupList, fixture } = await render();
+      vi.advanceTimersByTime(refresh);
+      await fixture.whenStable();
+      expect(getPickupList).toHaveBeenCalledTimes(2);
+    });
+
+    it('neobnovuje, dokud se čeká na uložení', async () => {
+      const response = new Subject<PickupOrderDto>();
+      const { getPickupList, fixture, card, click } = await render({ markPickedUp: () => response });
+      await click(card('K7P2')!.querySelector('[data-testid="pickup-button"]'));
+      vi.advanceTimersByTime(refresh);
+      await fixture.whenStable();
+      expect(getPickupList).toHaveBeenCalledTimes(1);
+    });
+
+    it('po zavření stránky přestane', async () => {
+      const { getPickupList, fixture } = await render();
+      fixture.destroy();
+      vi.advanceTimersByTime(refresh * 3);
+      expect(getPickupList).toHaveBeenCalledTimes(1);
+    });
+
+    it('selhané obnovení nechá poslední seznam a ukáže hlášku; další pokus ji zase schová', async () => {
+      const responses: (() => Observable<PickupListDto>)[] = [
+        () => of(list()),
+        () => throwError(() => new HttpErrorResponse({ status: 503 })),
+        () => of(list([petr, order({ status: 'PICKED_UP', pickedUpAt: '2026-12-11T09:01:00Z' }), eva])),
+      ];
+      let call = 0;
+      const { fixture, codes, text } = await render({ getPickupList: () => responses[call++]!() });
+
+      vi.advanceTimersByTime(refresh);
+      await fixture.whenStable();
+      expect(codes()).toHaveLength(3);
+      expect(text('[data-testid="summary-remaining"]')).toBe('3');
+      expect(text('[data-testid="pickup-refresh-failed"]')).toContain('Seznam se nepodařilo obnovit');
+
+      vi.advanceTimersByTime(refresh);
+      await fixture.whenStable();
+      expect(text('[data-testid="pickup-refresh-failed"]')).toBe('');
+      expect(text('[data-testid="summary-picked"]')).toBe('1');
+    });
+  });
+
+  it('první načtení selže: chyba s možností zkusit znovu', async () => {
+    let call = 0;
+    const { el, fixture, codes } = await render({
+      getPickupList: () => (call++ === 0 ? throwError(() => new HttpErrorResponse({ status: 500 })) : of(list())),
+    });
+    expect(el.textContent).toContain('Objednávky se nepodařilo načíst');
+    const retry = [...el.querySelectorAll('button')].find((b) => b.textContent?.includes('Zkusit znovu'))!;
+    retry.click();
+    await fixture.whenStable();
+    expect(codes()).toHaveLength(3);
   });
 });

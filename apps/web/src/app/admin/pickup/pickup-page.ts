@@ -1,24 +1,32 @@
+import { DOCUMENT } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
 import {
   ChangeDetectionStrategy,
   Component,
   DestroyRef,
-  ElementRef,
   InjectionToken,
-  afterNextRender,
   computed,
+  effect,
   inject,
   input,
   signal,
-  viewChild,
+  untracked,
+  type AfterViewInit,
 } from '@angular/core';
-import { rxResource } from '@angular/core/rxjs-interop';
 import { RouterLink } from '@angular/router';
-import { PickupService, type OrderStatus, type PickupOrderDto } from '@pekarna/api-client';
-import { Observable } from 'rxjs';
+import { PickupService, type OrderStatus, type PickupListDto, type PickupOrderDto } from '@pekarna/api-client';
+import { Observable, Subscription } from 'rxjs';
 import { isUnauthenticated } from '../auth/session';
 import { formatDayLong, isCalendarDate } from '../production/dates';
-import { filterOrders, formatPhone, formatPrice, groupBySlot, pragueNow, statusLabel, summarize } from './pickup-view';
+import {
+  filterOrders,
+  findByFullCode,
+  formatPrice,
+  groupBySlot,
+  pragueNow,
+  statusLabel,
+  summarize,
+} from './pickup-view';
 
 /** Hodiny obrazovky výdeje (v testech se podstrčí pevný čas). */
 export const PICKUP_CLOCK = new InjectionToken<() => Date>('PICKUP_CLOCK', {
@@ -27,8 +35,8 @@ export const PICKUP_CLOCK = new InjectionToken<() => Date>('PICKUP_CLOCK', {
 });
 
 /** Jak často se posune „teď“ (zvýraznění okna) a obnoví seznam (telefonické objednávky přes den). */
-const TICK_MS = 30_000;
-const REFRESH_EVERY_TICKS = 2;
+export const TICK_MS = 30_000;
+export const REFRESH_EVERY_TICKS = 2;
 
 type Action = 'pickup' | 'undo';
 
@@ -39,10 +47,15 @@ const STATUS_BADGE: Record<OrderStatus, string> = {
   CANCELLED: 'border-ink-muted bg-surface-raised text-ink-muted',
 };
 
+const SEARCH_ID = 'pickup-search';
+
 /**
  * Výdej u pultu (`/admin/vydej`, volitelně `?datum=`): objednávky dne podle výdejního okna,
  * průběžné hledání (kód, jméno bez diakritiky, telefon) a velká tlačítka Vyzvednuto / Vrátit.
  * Stav se změní hned po klepnutí (optimisticky); když API odmítne, vrátí se a ukáže se proč.
+ *
+ * Seznam se drží ve vlastním signálu (ne v `rxResource`): když selže pravidelné obnovení,
+ * zůstane vidět poslední úspěšný seznam a jen se ukáže hláška; časovač zkouší dál.
  */
 @Component({
   selector: 'app-pickup-page',
@@ -72,10 +85,10 @@ const STATUS_BADGE: Record<OrderStatus, string> = {
       </div>
     } @else {
       <div class="sticky top-0 z-10 -mx-4 mt-4 border-b border-line bg-surface px-4 pt-2 pb-3">
-        <label for="pickup-search" class="block text-lg font-semibold">Hledat: kód, jméno nebo telefon</label>
+        <label [for]="searchId" class="block text-lg font-semibold">Hledat: kód, jméno nebo telefon</label>
         <input
           #search
-          id="pickup-search"
+          [id]="searchId"
           type="search"
           class="field mt-1 min-h-14 text-2xl"
           autocomplete="off"
@@ -85,14 +98,18 @@ const STATUS_BADGE: Record<OrderStatus, string> = {
           aria-describedby="pickup-search-hint"
           data-testid="pickup-search"
           [value]="query()"
-          (input)="query.set(search.value)"
+          (input)="onInput(search.value)"
           (keydown.enter)="quickPickup($event)"
         />
-        <p id="pickup-search-hint" class="mt-1 text-ink-muted">
-          Při jediné shodě Enter označí objednávku jako vyzvednutou.
+        <p id="pickup-search-hint" class="mt-1 text-ink-muted" data-testid="pickup-search-hint">
+          @if (isToday()) {
+            Celý kód (4 znaky) a Enter označí objednávku jako vyzvednutou.
+          } @else {
+            Prohlížíte jiný den než dnes: Enter nic nevydává, vyzvednutí jen tlačítkem u objednávky.
+          }
         </p>
 
-        @if (view(); as v) {
+        @if (view()) {
           <p class="mt-2 flex flex-wrap gap-x-6 gap-y-1 text-xl" data-testid="pickup-summary">
             <span
               >Vyzvednuto
@@ -122,18 +139,19 @@ const STATUS_BADGE: Record<OrderStatus, string> = {
             </p>
           }
         </div>
+        <div role="status" class="empty:hidden" data-testid="pickup-refresh-failed">
+          @if (refreshFailed()) {
+            <p class="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg bg-warn-surface px-4 py-2 text-warn">
+              <span class="font-semibold"
+                >Seznam se nepodařilo obnovit, je vidět stav z {{ formatTime(loadedAt()) }}. Zkusím to znovu.</span
+              >
+              <button type="button" class="btn-secondary" (click)="reload()" [disabled]="loading()">Zkusit hned</button>
+            </p>
+          }
+        </div>
       </div>
 
-      @if (data.isLoading() && !view()) {
-        <p class="mt-6 text-lg" role="status">Načítám objednávky…</p>
-      } @else if (sessionExpired()) {
-        <p class="mt-6 text-lg" role="status">Přihlášení vypršelo, přesměrovávám na přihlášení…</p>
-      } @else if (data.error() && !view()) {
-        <div class="mt-6 rounded-lg border-2 border-danger bg-surface-raised p-4" role="alert">
-          <p class="font-semibold text-danger">Objednávky se nepodařilo načíst.</p>
-          <button type="button" class="btn-secondary mt-3" (click)="reload()">Zkusit znovu</button>
-        </div>
-      } @else if (view(); as v) {
+      @if (view(); as v) {
         @if (v.orders.length === 0) {
           <p class="mt-6 rounded-lg border-2 border-line bg-surface-raised p-6 text-lg" data-testid="pickup-empty">
             Na tento den nejsou žádné objednávky k výdeji.
@@ -165,6 +183,7 @@ const STATUS_BADGE: Record<OrderStatus, string> = {
                 @for (order of group.orders; track order.id) {
                   <li>
                     <article
+                      tabindex="-1"
                       class="rounded-lg border-2 border-line p-4"
                       [class.bg-surface-raised]="order.status === 'NEW'"
                       [class.border-l-8]="order.status === 'PICKED_UP'"
@@ -182,7 +201,7 @@ const STATUS_BADGE: Record<OrderStatus, string> = {
                             <span class="text-2xl font-semibold">{{ order.customerName }}</span>
                           </h3>
                           <p class="mt-1 text-lg tabular-nums">
-                            <span class="sr-only">Telefon </span>{{ formatPhone(order.phone) }}
+                            <span class="sr-only">Telefon </span>{{ order.phone }}
                           </p>
                         </div>
                         <p [class]="statusBadge(order.status)" data-testid="order-status">
@@ -219,7 +238,7 @@ const STATUS_BADGE: Record<OrderStatus, string> = {
                           data-testid="pickup-button"
                           [disabled]="pending().has(order.id)"
                           [attr.aria-label]="'Vyzvednuto: ' + order.code + ', ' + order.customerName"
-                          (click)="pickup(order)"
+                          (click)="pickup(order, $event)"
                         >
                           Vyzvednuto
                         </button>
@@ -230,7 +249,7 @@ const STATUS_BADGE: Record<OrderStatus, string> = {
                           data-testid="undo-button"
                           [disabled]="pending().has(order.id)"
                           [attr.aria-label]="'Vrátit vyzvednutí: ' + order.code + ', ' + order.customerName"
-                          (click)="undo(order)"
+                          (click)="undo(order, $event)"
                         >
                           Vrátit (vyzvednuto omylem)
                         </button>
@@ -243,30 +262,47 @@ const STATUS_BADGE: Record<OrderStatus, string> = {
           }
         }
         <p class="mt-6">
-          <button type="button" class="btn-secondary" (click)="reload()" [disabled]="data.isLoading()">
-            Obnovit seznam
-          </button>
+          <button type="button" class="btn-secondary" (click)="reload()" [disabled]="loading()">Obnovit seznam</button>
         </p>
+      } @else if (sessionExpired()) {
+        <p class="mt-6 text-lg" role="status">Přihlášení vypršelo, přesměrovávám na přihlášení…</p>
+      } @else if (loadError()) {
+        <div class="mt-6 rounded-lg border-2 border-danger bg-surface-raised p-4" role="alert">
+          <p class="font-semibold text-danger">Objednávky se nepodařilo načíst.</p>
+          <button type="button" class="btn-secondary mt-3" (click)="reload()">Zkusit znovu</button>
+        </div>
+      } @else {
+        <p class="mt-6 text-lg" role="status">Načítám objednávky…</p>
       }
     }
   `,
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
-export class PickupPage {
+export class PickupPage implements AfterViewInit {
   private readonly api = inject(PickupService);
   private readonly clock = inject(PICKUP_CLOCK);
-  private readonly searchInput = viewChild<ElementRef<HTMLInputElement>>('search');
+  private readonly document = inject(DOCUMENT);
 
   /** Query parametr `?datum=YYYY-MM-DD` (binding routy). Bez něj dnešek podle API. */
   readonly datum = input<string>();
 
+  readonly searchId = SEARCH_ID;
   readonly query = signal('');
   /** Objednávky, u kterých se právě čeká na API (tlačítko je vypnuté). */
   readonly pending = signal<ReadonlySet<string>>(new Set());
-  /** Chyba u konkrétní objednávky (id → text). */
+  /** Chyba u konkrétní objednávky, která zůstává v seznamu (id → text). */
   readonly errors = signal<Readonly<Record<string, string>>>({});
+  /** Hláška nahoře pod hledáním (Enter bez celého kódu, objednávka mezitím zrušená…). */
   readonly searchAlert = signal('');
   readonly announcement = signal('');
+
+  /** Poslední úspěšně načtený seznam (při selhání obnovení zůstává). */
+  readonly view = signal<PickupListDto | null>(null);
+  readonly loadedAt = signal(new Date(0));
+  readonly loading = signal(false);
+  readonly loadError = signal<unknown>(null);
+  private loadSub: Subscription | null = null;
+  private loadedDate: string | undefined = undefined;
   private readonly tick = signal(0);
 
   readonly invalidDate = computed(() => {
@@ -274,13 +310,8 @@ export class PickupPage {
     return !!d && !isCalendarDate(d);
   });
 
-  readonly data = rxResource({
-    params: () => (this.invalidDate() ? undefined : { date: this.datum() || undefined }),
-    stream: ({ params }) => this.api.getPickupList(params),
-  });
-
-  readonly view = computed(() => (this.data.hasValue() ? this.data.value() : null));
-  readonly sessionExpired = computed(() => isUnauthenticated(this.data.error()));
+  readonly sessionExpired = computed(() => isUnauthenticated(this.loadError()));
+  readonly refreshFailed = computed(() => !!this.view() && !!this.loadError() && !this.sessionExpired());
 
   private readonly now = computed(() => {
     this.tick();
@@ -298,70 +329,150 @@ export class PickupPage {
   readonly summary = computed(() => summarize(this.view()?.orders ?? []));
 
   readonly formatDayLong = formatDayLong;
-  readonly formatPhone = formatPhone;
   readonly formatPrice = formatPrice;
   readonly statusLabel = statusLabel;
 
   constructor() {
-    afterNextRender(() => this.searchInput()?.nativeElement.focus());
-    const timer = setInterval(() => {
-      this.tick.update((t) => t + 1);
-      if (this.tick() % REFRESH_EVERY_TICKS === 0 && this.pending().size === 0 && this.data.hasValue()) {
-        this.data.reload();
-      }
-    }, TICK_MS);
-    inject(DestroyRef).onDestroy(() => clearInterval(timer));
+    // Změna ?datum= = jiný den: zahodit starý seznam a načíst nový.
+    effect(() => {
+      const invalid = this.invalidDate();
+      const date = this.datum() || undefined;
+      untracked(() => {
+        this.view.set(null);
+        this.loadError.set(null);
+        this.loadedDate = date;
+        if (invalid) {
+          this.loadSub?.unsubscribe();
+        } else {
+          this.load();
+        }
+      });
+    });
+    const timer = setInterval(() => this.onTick(), TICK_MS);
+    const destroyRef = inject(DestroyRef);
+    destroyRef.onDestroy(() => {
+      clearInterval(timer);
+      this.loadSub?.unsubscribe();
+    });
+  }
+
+  ngAfterViewInit(): void {
+    this.focusSearch();
+  }
+
+  /** Časovač: posune „teď“ a každou minutu obnoví seznam, jen když se nic neukládá ani nenačítá. */
+  onTick(): void {
+    this.tick.update((t) => t + 1);
+    if (
+      this.tick() % REFRESH_EVERY_TICKS === 0 &&
+      !this.invalidDate() &&
+      this.pending().size === 0 &&
+      !this.loading()
+    ) {
+      this.load();
+    }
   }
 
   statusBadge(status: OrderStatus): string {
     return `rounded-full border-2 px-3 py-1 text-lg font-bold ${STATUS_BADGE[status]}`;
   }
 
-  formatTime(iso: string): string {
+  formatTime(at: string | Date): string {
     return new Intl.DateTimeFormat('cs-CZ', { timeZone: 'Europe/Prague', hour: 'numeric', minute: '2-digit' }).format(
-      new Date(iso),
+      typeof at === 'string' ? new Date(at) : at,
     );
   }
 
-  /** Enter ve vyhledávání: při jediné shodě čekající objednávku vydá a vyčistí pole pro dalšího zákazníka. */
+  onInput(value: string): void {
+    this.query.set(value);
+    this.searchAlert.set('');
+  }
+
+  /**
+   * Enter ve vyhledávání (rychlý výdej): vydá jen objednávku s celým kódem (4 znaky), ne „jedinou
+   * shodu“ jména nebo části telefonu – ta může být jediná náhodou a vydala by cizí objednávku.
+   * Pole se po úspěchu vyčistí, ale jen když v něm je pořád odeslaný text (prodavačka mezitím
+   * mohla začít psát další kód). Jen pro dnešek.
+   */
   quickPickup(event: Event): void {
     event.preventDefault();
     this.searchAlert.set('');
-    if (!this.query().trim()) {
+    const sent = this.query();
+    if (!sent.trim() || !this.view()) {
       return;
     }
-    const found = this.matches();
-    if (found.length !== 1) {
-      this.searchAlert.set(
-        found.length === 0
-          ? 'Žádná objednávka neodpovídá. Zkontrolujte kód.'
-          : `Odpovídá ${found.length} objednávek. Upřesněte hledání nebo klepněte na tlačítko.`,
-      );
+    if (!this.isToday()) {
+      this.searchAlert.set('Enter vydává jen dnešní objednávky. U jiného dne použijte tlačítko u objednávky.');
       return;
     }
-    const [order] = found;
+    const order = findByFullCode(this.view()?.orders ?? [], sent);
     if (!order) {
+      this.searchAlert.set(
+        this.matches().length === 0
+          ? 'Žádná objednávka neodpovídá. Zkontrolujte kód.'
+          : 'Enter vydává jen podle celého kódu (4 znaky). Dopište kód, nebo klepněte na Vyzvednuto u objednávky.',
+      );
       return;
     }
     if (order.status !== 'NEW') {
       this.searchAlert.set(`Objednávka ${order.code} už je ve stavu „${statusLabel(order.status)}“.`);
       return;
     }
-    this.pickup(order, () => this.query.set(''));
+    this.run(order, 'pickup', this.api.markPickedUp({ id: order.id }), () => {
+      if (this.query() === sent) {
+        this.query.set('');
+      }
+    });
   }
 
-  pickup(order: PickupOrderDto, onSuccess?: () => void): void {
-    this.run(order, 'pickup', this.api.markPickedUp({ id: order.id }), onSuccess);
+  pickup(order: PickupOrderDto, event?: MouseEvent): void {
+    this.moveFocus(order, event);
+    this.run(order, 'pickup', this.api.markPickedUp({ id: order.id }));
   }
 
-  undo(order: PickupOrderDto): void {
+  undo(order: PickupOrderDto, event?: MouseEvent): void {
+    this.moveFocus(order, event);
     this.run(order, 'undo', this.api.undoPickedUp({ id: order.id }));
   }
 
   reload(): void {
     this.errors.set({});
     this.searchAlert.set('');
-    this.data.reload();
+    this.load();
+  }
+
+  private load(): void {
+    this.loadSub?.unsubscribe();
+    this.loading.set(true);
+    this.loadSub = this.api.getPickupList({ date: this.loadedDate }).subscribe({
+      next: (list) => {
+        this.view.set(list);
+        this.loadedAt.set(this.clock());
+        this.loadError.set(null);
+        this.loading.set(false);
+      },
+      error: (err: unknown) => {
+        this.loadError.set(err);
+        this.loading.set(false);
+      },
+    });
+  }
+
+  /**
+   * Tlačítko po klepnutí zmizí (nahradí ho Vrátit / Vyzvednuto), focus by spadl na `body`.
+   * Z klávesnice (Enter/mezera na tlačítku, `detail === 0`) jde focus do hledání pro dalšího
+   * zákazníka. Po dotyku jde na kartu: focus v hledání by na tabletu pokaždé vysunul klávesnici.
+   */
+  private moveFocus(order: PickupOrderDto, event?: MouseEvent): void {
+    if (!event || event.detail === 0) {
+      this.focusSearch();
+    } else {
+      this.document.querySelector<HTMLElement>(`[data-order="${order.code}"]`)?.focus();
+    }
+  }
+
+  private focusSearch(): void {
+    this.document.getElementById(SEARCH_ID)?.focus();
   }
 
   /** Optimistická změna stavu: hned v seznamu, po odpovědi podle API, při chybě zpět. */
@@ -396,17 +507,21 @@ export class PickupPage {
         if (isUnauthenticated(err)) {
           return; // přesměrování řeší authInterceptor
         }
-        this.setError(order.id, errorText(err, action));
+        const text = errorText(err, action);
         if (err instanceof HttpErrorResponse && (err.status === 409 || err.status === 404)) {
-          // Stav se mezitím změnil jinde (jiný tablet, job NO_SHOW): načíst aktuální seznam.
-          this.data.reload();
+          // Stav se mezitím změnil jinde (jiný tablet, storno, job NO_SHOW): karta po obnovení
+          // může zmizet, proto hláška nahoře a ne u karty.
+          this.searchAlert.set(`${order.code} (${order.customerName}): ${text}`);
+          this.load();
+        } else {
+          this.setError(order.id, text);
         }
       },
     });
   }
 
   private replace(order: PickupOrderDto): void {
-    this.data.update((list) => list && { ...list, orders: list.orders.map((o) => (o.id === order.id ? order : o)) });
+    this.view.update((list) => list && { ...list, orders: list.orders.map((o) => (o.id === order.id ? order : o)) });
   }
 
   private setPending(id: string, on: boolean): void {
