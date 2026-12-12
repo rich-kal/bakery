@@ -6,6 +6,7 @@ import { AuthModule } from './auth/auth.module.js';
 import { BakeryModule } from './bakery/bakery.module.js';
 import { CatalogModule } from './catalog/catalog.module.js';
 import { ClockModule } from './common/clock.js';
+import { loadTestClockStart, TestClockModule } from './common/test-clock.js';
 import { loadConfig } from './config.js';
 import { HealthController } from './health/health.controller.js';
 import { loggerParams } from './logger.js';
@@ -19,6 +20,8 @@ export class AppModule {
   /** `logDestination` jen pro testy (zachycení logu). */
   static forRoot(options: { logDestination?: DestinationStream } = {}): DynamicModule {
     const { production } = loadConfig();
+    // Jen e2e (`TEST_CLOCK_NOW` + `NODE_ENV=test`), jinak systémový čas; v produkci s proměnnou API nenastartuje.
+    const testClockStart = loadTestClockStart();
     return {
       module: AppModule,
       imports: [
@@ -28,7 +31,7 @@ export class AppModule {
         // (vytvoření objednávky, login) a každý endpoint má vlastní čítač na IP.
         ThrottlerModule.forRoot([{ name: 'default', ttl: 60_000, limit: 5 }]),
         PrismaModule,
-        ClockModule,
+        testClockStart ? TestClockModule.forRoot(testClockStart) : ClockModule,
         AuthModule,
         CatalogModule,
         BakeryModule,
