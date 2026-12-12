@@ -12,7 +12,7 @@
 # Nastavení (v `.env` vedle aplikace, nebo jako proměnná prostředí, ta má přednost):
 #   DEPLOY_WEB_ROOT     doc root vhostu = symlink, který skript přepíná (povinné), např. /var/www/pekarna/current
 #   DEPLOY_WEB_RELEASES kam se ukládají verze webu (výchozí: <adresář DEPLOY_WEB_ROOT>/releases)
-#   DEPLOY_BACKUP_DIR   kam jde záloha DB před migrací (výchozí: ~/pekarna-zalohy-deploy)
+#   DEPLOY_BACKUP_DIR   kam jde záloha DB před migrací (výchozí: ~/pekarna-zalohy-deploy, posledních 10, max. 30 dní)
 #   DEPLOY_NODE_DIR     samostatný Node jen pro pekárnu (varianta B v zadání pro admina), volitelné
 #   DEPLOY_BRANCH       nasazovaná větev (výchozí: main)
 #   DEPLOY_API_URL      kde ověřit API (výchozí: http://127.0.0.1:3200)
@@ -136,7 +136,7 @@ check_env_file() {
   # pm2 vynutí NODE_ENV=production i tak (ecosystem.config.cjs), ale `.env` čte i seed a Prisma CLI:
   # jiná hodnota tady znamená, že soubor je zkopírovaný z vývoje a neprošel kontrolou.
   [[ -z $node_env || $node_env == production ]] \
-    || die "NODE_ENV=$node_env v .env. Na serveru musí být NODE_ENV=production (vypíná Secure u cookie a seed bez --force)."
+    || die "NODE_ENV=$node_env (v .env nebo v prostředí). Na serveru musí být NODE_ENV=production (jiná hodnota vypne Secure u přihlašovací cookie a povolí seed bez --force)."
   [[ -n $database_url ]] || die "v .env chybí DATABASE_URL."
   [[ $database_url == postgresql://* || $database_url == postgres://* ]] || die "DATABASE_URL musí začínat postgresql://"
   ((${#jwt_secret} >= 32)) || die "JWT_SECRET v .env chybí nebo je kratší než 32 znaků (openssl rand -hex 32)."
@@ -283,11 +283,13 @@ backup_db() {
   mv "$file.tmp" "$file"
   ok "záloha $file ($(du -h "$file" | cut -f1))"
 
-  # Staré zálohy z deploye mazat až po úspěšné nové; obsahují osobní údaje, držet jen pár posledních.
+  # Staré zálohy z deploye mazat až po úspěšné nové. Obsahují osobní údaje: nejvýš posledních
+  # KEEP_DB_BACKUPS a žádná starší než 30 dní (stejná retence jako noční zálohy).
   local old
   while read -r old; do
     [[ -n $old ]] && rm -f -- "$old"
   done < <(ls -1t "$dir"/pekarna-predeploy-*.dump 2> /dev/null | tail -n +$((KEEP_DB_BACKUPS + 1)) || true)
+  find "$dir" -name 'pekarna-predeploy-*.dump' -mtime +30 -delete
 }
 
 migrate() {
