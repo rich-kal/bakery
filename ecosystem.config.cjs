@@ -8,13 +8,18 @@
 // - Interpret: přesně ten `node`, jehož verzi zkontroloval deploy skript (PEKARNA_NODE_BIN),
 //   ne Node, na kterém náhodou běží démon pm2 (sdílený s dalšími aplikacemi na serveru).
 
+// Bez PEKARNA_NODE_BIN by pm2 tiše použilo Node svého démona (jiná, možná starší verze).
+if (!process.env.PEKARNA_NODE_BIN) {
+  throw new Error('Chybí PEKARNA_NODE_BIN. API spouštěj přes scripts/deploy.sh (docs/ops/nasazeni.md).');
+}
+
 module.exports = {
   apps: [
     {
       name: 'pekarna-api',
       cwd: __dirname,
       script: 'apps/api/dist/main.js',
-      interpreter: process.env.PEKARNA_NODE_BIN || 'node',
+      interpreter: process.env.PEKARNA_NODE_BIN,
       node_args: `--env-file=${__dirname}/.env`,
       exec_mode: 'fork',
       instances: 1,

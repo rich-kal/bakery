@@ -89,6 +89,13 @@ jobs:
         if: steps.app.outputs.exists == 'true'
         run: npm test -w @pekarna/web -w @pekarna/api-client --if-present
 
+      # Deploy skript běží jen na serveru; tady se testují jeho funkce (cesty webu, úklid, .env).
+      - name: Deploy skript (shellcheck + testy)
+        if: steps.app.outputs.exists == 'true'
+        run: |
+          shellcheck -S warning scripts/*.sh
+          bash scripts/deploy.test.sh
+
       - name: Install Playwright browsers
         if: steps.app.outputs.e2e == 'true'
         run: npx playwright install --with-deps chromium
