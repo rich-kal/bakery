@@ -173,7 +173,7 @@ Rozhodnutí (z issue #13):
 - CSP pro web je přísná (`script-src 'self'`, žádné inline skripty, žádné externí zdroje). Dvě výjimky a proč:
   - `style-src 'unsafe-inline'`: Angular vkládá styly komponent jako `<style>` za běhu. Bez toho by aplikace byla nenastylovaná. Riziko je malé (styly nespouští kód).
   - `img-src data:`: drobné ikony vložené přímo v CSS.
-- **Předpoklad na naší straně:** produkční `index.html` dnes obsahuje jeden malý inline skript (Angular jím dočítá hlavní CSS). S `script-src 'self'` by se zablokoval a web by vypadal rozbitě. Opravíme to v aplikaci před prvním nasazením (issue #42), na vhostu se kvůli tomu nic měnit nemusí. Kdyby se to nestihlo, dočasně lze do `script-src` přidat hash skriptu, ten ti pak pošleme.
+- **Předpoklad na naší straně (splněno, #42):** produkční `index.html` neobsahuje žádný inline skript (Angular má vypnuté vkládání kritického CSS, hlavní stylesheet se načítá běžným `<link>`), takže `script-src 'self'` projde bez výjimky a bez hashe.
 - HSTS bez `includeSubDomains` a bez `preload`: hlavička poslaná z `pekarna.berich.cz` platí pro tento host (s `includeSubDomains` i pro jeho případné subdomény `*.pekarna.berich.cz`, ne pro ostatní služby pod `berich.cz`). Subdomény pekárna nemá, takže `includeSubDomains` nic nepřináší, a `preload` je závazek na dlouho dopředu, o který tu nejde. Pokud HSTS pro tento host už nastavuje Cloudflare, řádek klidně vynech, ať není dvakrát.
 
 ### 2.5 Cache
