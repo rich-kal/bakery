@@ -23,7 +23,7 @@ NestJS ──> PostgreSQL 17 (lokální, databáze `pekarna`, vlastní role)
 
 - **API**: NestJS, jeden proces pod pm2 (stejné pm2 a stejný uživatel jako Journal), poslouchá jen na `127.0.0.1:3200`, všechny cesty pod prefixem `/api`. Healthchecky: `/api/health` (bez DB), `/api/ready` (s dotazem do DB). Dokumentace API (Swagger UI) na `/api/docs`.
 - **Web**: statický Angular build (`index.html`, `favicon.svg` a soubory `main-<hash>.js`, `chunk-<hash>.js`, `styles-<hash>.css`). Klientské routy (`/admin`, `/admin/vydej`, …) obsluhuje aplikace v prohlížeči, server pro ně musí vrátit `index.html`.
-- **Deploy** dělá vlastník skriptem `scripts/deploy.sh` pod svým uživatelem: `git pull --ff-only`, `npm ci`, build, `prisma migrate deploy`, `pm2 startOrReload`, `pm2 save`, kopie web buildu do doc rootu, `curl` na `/api/health`. Root ani sudo skript nepotřebuje.
+- **Deploy** dělá vlastník skriptem `scripts/deploy.sh` pod svým uživatelem: `git pull --ff-only`, `npm ci`, build, záloha DB (`pg_dump`), `prisma migrate deploy`, `pm2 startOrReload`, `pm2 save`, `curl` na `/api/health` a `/api/ready`, nakonec kopie web buildu do nové složky a přepnutí symlinku doc rootu. Root ani sudo skript nepotřebuje. Podrobně v `docs/ops/nasazeni.md`.
 
 Co od tebe potřebujeme, je jednorázová příprava: DNS, vhost, databáze, zálohy. Další deploye už zásah správce nepotřebují.
 
@@ -61,7 +61,13 @@ Potřebné moduly: `ssl`, `rewrite`, `headers`, `proxy`, `proxy_http`, `remoteip
 
 ### 2.1 Ukázková konfigurace
 
-Název souboru, cesty k certifikátům a umístění doc rootu podle tvých zvyklostí. Doc root (`<DOCROOT>`) musí být **zapisovatelný uživatelem, pod kterým běží deploy** (stejný uživatel jako u Journalu), Apache potřebuje jen čtení.
+Název souboru, cesty k certifikátům a umístění doc rootu podle tvých zvyklostí. Apache potřebuje jen čtení.
+
+**Doc root je symlink, který přepíná deploy** (nová verze webu se nakopíruje vedle a symlink se atomicky přehodí, takže Apache nikdy neservíruje napůl nakopírovaný web). Prosím tedy:
+
+- `<DOCROOT>` = cesta k symlinku, např. `/var/www/pekarna/current`; symlink vytvoří první deploy. Klidně ho připrav jako prázdný adresář, deploy ho při prvním běhu nahradí.
+- **Nadřazený adresář** (`/var/www/pekarna`) vlastní uživatel, pod kterým běží deploy (stejný jako u Journalu), práva `0755`. Deploy do něj zapisuje symlink a složku `releases/` s posledními verzemi webu.
+- `+FollowSymLinks` (v ukázce je) a žádné `SymLinksIfOwnerMatch`, ať Apache symlink následuje.
 
 ```apache
 <VirtualHost *:80>
@@ -312,7 +318,7 @@ Deploy skript spouští `prisma migrate deploy` **před** restartem API, takže 
    npx prisma migrate status
    ```
 
-2. Zkontrolovat, co z migrace stihlo proběhnout. PostgreSQL migraci nemusí vrátit celou; částečné změny vrátit ručně, nebo (v krajním případě) obnovit databázi ze zálohy. Zálohu těsně před `migrate deploy` bude dělat deploy skript (doplní se v C.1, #38); jinak zbývá noční záloha z bodu 5.
+2. Zkontrolovat, co z migrace stihlo proběhnout. PostgreSQL migraci nemusí vrátit celou; částečné změny vrátit ručně, nebo (v krajním případě) obnovit databázi ze zálohy. Zálohu těsně před `migrate deploy` dělá deploy skript (`pg_dump -Fc` do `DEPLOY_BACKUP_DIR`, cestu vypíše); obnova: `pg_restore --clean --if-exists --no-owner -d pekarna <soubor>`. Jinak zbývá noční záloha z bodu 5.
 3. Označit migraci jako vrácenou, například:
 
    ```bash
@@ -414,3 +420,4 @@ Jediná sdílená změna je případná globální aktualizace Node (bod 4, vari
 4. **Upozornění při selhání zálohy:** jaký kanál používáš u Journalu (e-mail z cronu, monitoring)? Stejný prosím i tady.
 5. **Node:** jaká je verze (`node -v`, `which node`) a jak je nainstalovaný (systémový balíček, NodeSource, nvm)? Podle toho zvolíme variantu A nebo B z bodu 4; do té doby prosím nic neměň.
 6. **Cloudflare CSP pravidlo:** existuje v zóně pravidlo, které přidává CSP všem subdoménám? Pokud ano, prosíme o výjimku pro `pekarna.berich.cz`.
+7. **`pg_dump` pro deploy:** deploy skript před migrací zálohuje databázi pod uživatelem deploye (přes `DATABASE_URL`, role `pekarna`). Je `pg_dump` a `pg_restore` ve verzi 17 v jeho `PATH` (balíček klienta PostgreSQL 17)? Stačí nahlásit, případně doinstalovat stejným způsobem jako server.
