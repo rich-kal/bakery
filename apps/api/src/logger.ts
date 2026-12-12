@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { createRequire } from 'node:module';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { DestinationStream } from 'pino';
 import type { Params } from 'nestjs-pino';
@@ -44,11 +45,31 @@ function redactQuery(query: unknown): unknown {
 }
 
 /**
- * Nastavení nestjs-pino: JSON v produkci, čitelný výstup lokálně.
- * Korelační ID je v `req.id` každého logu požadavku, tajné hlavičky se skrývají.
- * `destination` slouží testům k zachycení logu.
+ * Je nainstalované `pino-pretty`? Je jen v devDependencies: bez něj (instalace bez dev
+ * závislostí, chybějící `NODE_ENV=production`) by pino při startu spadlo na neznámém transportu.
  */
-export function loggerParams(options: { production: boolean; destination?: DestinationStream }): Params {
+export function isPinoPrettyAvailable(
+  resolve: (id: string) => string = createRequire(import.meta.url).resolve,
+): boolean {
+  try {
+    resolve('pino-pretty');
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Nastavení nestjs-pino: JSON v produkci, čitelný výstup lokálně (jen když je `pino-pretty`
+ * k dispozici, jinak také JSON). Korelační ID je v `req.id` každého logu požadavku, tajné
+ * hlavičky se skrývají. `destination` slouží testům k zachycení logu.
+ */
+export function loggerParams(options: {
+  production: boolean;
+  destination?: DestinationStream;
+  prettyAvailable?: boolean;
+}): Params {
+  const pretty = !options.production && !options.destination && (options.prettyAvailable ?? isPinoPrettyAvailable());
   const pinoOptions: Options = {
     level: process.env['LOG_LEVEL'] ?? 'info',
     genReqId: requestId,
@@ -69,10 +90,9 @@ export function loggerParams(options: { production: boolean; destination?: Desti
     },
     customLogLevel: (_req, res, err) =>
       err || res.statusCode >= 500 ? 'error' : res.statusCode >= 400 ? 'warn' : 'info',
-    transport:
-      options.production || options.destination
-        ? undefined
-        : { target: 'pino-pretty', options: { singleLine: true, translateTime: 'SYS:HH:MM:ss.l' } },
+    transport: pretty
+      ? { target: 'pino-pretty', options: { singleLine: true, translateTime: 'SYS:HH:MM:ss.l' } }
+      : undefined,
   };
   return { pinoHttp: options.destination ? [pinoOptions, options.destination] : pinoOptions };
 }
