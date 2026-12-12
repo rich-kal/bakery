@@ -1,6 +1,6 @@
 import { ChangeDetectionStrategy, Component, DestroyRef, OnInit, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { HealthService } from '@pekarna/api-client';
+import { HealthService } from '@pekarna/api-client/services/health.service';
 
 export type ApiState = 'checking' | 'ok' | 'down';
 

@@ -14,8 +14,12 @@
     "outDir": "./dist/out-tsc",
     // Workspace balíček @pekarna/api-client je zdrojový TS: přes `paths` ho Angular kompiluje (AOT) spolu s aplikací.
     // Bez toho by ho bral jako hotovou knihovnu z node_modules a DI generovaných služeb by nefungovalo.
+    // Kód v hlavním bundlu (app.config, Session, api-status) importuje služby přímo (`@pekarna/api-client/services/…`),
+    // ne přes barrel: zdrojový TS z `paths` se netree-shakuje, takže import z barrelu by do initial bundlu
+    // přidal všechny služby klienta (i ty, které používají jen lazy stránky). Typy jdou z barrelu (smažou se).
     "paths": {
-      "@pekarna/api-client": ["../../libs/api-client/src/index.ts"]
+      "@pekarna/api-client": ["../../libs/api-client/src/index.ts"],
+      "@pekarna/api-client/*": ["../../libs/api-client/src/generated/*"]
     }
   },
   "angularCompilerOptions": {

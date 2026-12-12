@@ -1,6 +1,7 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import { Injectable, computed, inject, signal } from '@angular/core';
-import { AuthService, type Role, type UserDto } from '@pekarna/api-client';
+import type { Role, UserDto } from '@pekarna/api-client';
+import { AuthService } from '@pekarna/api-client/services/auth.service';
 import { Observable, catchError, finalize, map, of, shareReplay, tap } from 'rxjs';
 
 /** Adresa přihlašovací stránky a název query parametru s cestou, kam se po přihlášení vrátit. */
