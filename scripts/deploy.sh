@@ -227,7 +227,12 @@ install_and_build() {
   [[ -f $index ]] || die "build nevytvořil $index."
   # Přísná CSP vhostu (script-src 'self') inline skript zablokuje a web by vypadal rozbitě (#42).
   if grep -Eo '<script[^>]*>' "$index" | grep -vq 'src='; then
-    die "$index obsahuje inline <script>, CSP vhostu by ho zablokovala (viz #42)."
+    local msg="$index obsahuje inline <script>, CSP vhostu by ho zablokovala (viz #42)."
+    if ((DRY_RUN)); then
+      warn "$msg"
+      return
+    fi
+    die "$msg"
   fi
   ok "build hotový, index.html bez inline skriptu"
 }
