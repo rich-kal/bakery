@@ -19,9 +19,10 @@ jobs:
       TZ: Europe/Prague
       # Jen pro testy v CI (min. 32 znaků), není to tajemství.
       JWT_SECRET: ci-testovaci-jwt-tajemstvi-neni-tajne-0123456789
-      # E2E (Playwright) smaže a naplní seedem tuto DB; v CI je to stejná jednorázová DB jako pro unit testy
-      # (e2e běží až po nich). Hesla demo účtů si playwright.config.ts pro běh vygeneruje.
-      E2E_DATABASE_URL: postgresql://ci:ci@localhost:5432/ci?schema=public
+      # E2E (Playwright) smaže a naplní seedem tuto DB: vlastní `ci_e2e` vedle `ci` (vytvoří ji
+      # `prisma migrate deploy`), název musí končit _e2e/_test (e2e/support/db-guard.ts).
+      # Hesla demo účtů si playwright.config.ts pro běh vygeneruje.
+      E2E_DATABASE_URL: postgresql://ci:ci@localhost:5432/ci_e2e?schema=public
 
     services:
       postgres:
@@ -88,9 +89,11 @@ jobs:
         if: steps.app.outputs.exists == 'true'
         run: npm run test:coverage -w @pekarna/api
 
-      - name: Unit tests (ostatní workspaces)
+      - name: Unit tests (ostatní workspaces + pojistka DB pro e2e)
         if: steps.app.outputs.exists == 'true'
-        run: npm test -w @pekarna/web -w @pekarna/api-client --if-present
+        run: |
+          npm test -w @pekarna/web -w @pekarna/api-client --if-present
+          npm run test:e2e-support
 
       - name: Install Playwright browsers
         if: steps.app.outputs.e2e == 'true'
