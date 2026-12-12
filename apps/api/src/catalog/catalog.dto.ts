@@ -45,7 +45,7 @@ export class DayAvailabilityDto {
   @ApiProperty({ description: 'Jde na tento den objednat?' })
   orderable!: boolean;
 
-  @ApiProperty({ ...reasonProperty, nullable: true, type: String })
+  @ApiProperty({ ...reasonProperty, nullable: true })
   reason!: DayUnavailableReason | null;
 }
 
