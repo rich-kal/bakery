@@ -73,7 +73,9 @@ export default defineConfig({
     {
       command: `npm run dev -w @pekarna/web -- --host 127.0.0.1 --port ${WEB_PORT} --proxy-config ../../e2e/proxy.conf.mjs`,
       url: WEB_URL,
-      env: { E2E_API_PORT: String(API_PORT), NG_CLI_ANALYTICS: 'false' },
+      // Playwright `env` přidá k process.env (PATH aj. zůstanou). PORT výslovně: `ng serve` dá
+      // proměnné PORT (např. 3200 z .env) přednost před --port a web by běžel jinde (#60).
+      env: { PORT: String(WEB_PORT), E2E_API_PORT: String(API_PORT), NG_CLI_ANALYTICS: 'false' },
       timeout: 180_000,
       reuseExistingServer: false,
       stdout: 'ignore',

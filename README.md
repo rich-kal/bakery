@@ -59,12 +59,12 @@ npm run db:migrate:deploy
 npm test -w @pekarna/api
 unset DATABASE_URL
 
-# E2E (Playwright), port DB podle .env; PORT=4239 kvůli #60
-PORT=4239 E2E_DATABASE_URL=postgresql://pekarna:pekarna@localhost:5432/pekarna_e2e?schema=public npm run e2e
+# E2E (Playwright), port DB podle .env
+E2E_DATABASE_URL=postgresql://pekarna:pekarna@localhost:5432/pekarna_e2e?schema=public npm run e2e
 ```
 
 - **Testy proti DB** (souběh objednávek, výdej, přihlášení, schéma, seed) běží jen s `DATABASE_URL` v prostředí procesu, `.env` je nenačítá. V CI běží vždy. Potřebují jen migrované schéma, seed ne; testy si data zakládají samy, ale do DB zapisují, proto ne vývojová `pekarna`. `prisma migrate deploy` přednostně bere `DATABASE_URL` z prostředí a chybějící databázi vytvoří.
-- **E2E** projde hlavní tok na mobilu (375 px) a tabletu s pevným časem. Databázi `*_e2e` při každém běhu smaže, proto jiný název ani vývojovou DB nepustí. Potřebuje Chromium pro Playwright (`npx playwright install chromium`). `PORT=4239` je v příkazu kvůli chybě [#60](https://github.com/rich-kal/bakery/issues/60): bez něj web dev server převezme `PORT=3200` z `.env` a start skončí timeoutem. Podrobně [`docs/e2e.md`](docs/e2e.md).
+- **E2E** projde hlavní tok na mobilu (375 px) a tabletu s pevným časem. Databázi `*_e2e` při každém běhu smaže, proto jiný název ani vývojovou DB nepustí. Potřebuje Chromium pro Playwright (`npx playwright install chromium`). Podrobně [`docs/e2e.md`](docs/e2e.md).
 - Podrobnosti pro vývojáře (všechny skripty, API, demo data, generovaný klient): [`docs/vyvoj.md`](docs/vyvoj.md).
 
 ## Architektura
