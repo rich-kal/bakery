@@ -16,6 +16,7 @@ npm run e2e                                # report: npx playwright show-report
 - Hesla demo účtů bere z `SEED_OWNER_PASSWORD` / `SEED_STAFF_PASSWORD` (jako seed). Když nejsou nastavená, vygeneruje pro běh náhodná. V repozitáři nic tajného není.
 - Přihlášení má rate limit 5 pokusů za minutu z jedné IP (throttler v paměti API). Jeden běh se přihlašuje třikrát (API + majitel + prodavačka) a každý běh startuje nové API, takže limit nevadí. Při dalších testech s přihlášením nebo `--repeat-each` by vracel 429: přihlášení sdílet (`storageState`), ne limit vypínat.
 - Porty 3239 (API) a 4239 (web), změna přes `E2E_API_PORT` / `E2E_WEB_PORT`. Nekolidují s `npm run dev` (3200/4300).
+- Známá chyba [#60](https://github.com/rich-kal/bakery/issues/60): config načítá `.env` a `ng serve` dá přednost proměnné `PORT` před `--port`. S `PORT=3200` z `.env.example` web naslouchá na 3200 a start skončí timeoutem. Do opravy spouštěj `PORT=4239 npm run e2e`; při změně `E2E_WEB_PORT` musí mít `PORT` stejnou hodnotu.
 
 ## Co se spustí
 
