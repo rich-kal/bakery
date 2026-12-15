@@ -4,7 +4,7 @@
 
 Webová aplikace pro malou pekárnu: zákazník si z mobilu sám zarezervuje pečivo, pekař ráno vidí jedno číslo na výrobek a prodavačka u pultu rychle najde a odškrtne objednávku. Původní zadání je v [`CLAUDE.md`](CLAUDE.md).
 
-**Stav nasazení:** aplikace poběží na <https://pekarna.berich.cz>. Zatím tam **neběží**: skripty a dokumentace nasazení jsou hotové ([#59](https://github.com/rich-kal/bakery/pull/59)), čeká se na přípravu serveru adminem (DNS, vhost, databáze) podle [`docs/ops/zadani-pro-admina.md`](docs/ops/zadani-pro-admina.md). Do té doby jde demo spustit lokálně (níže).
+**Stav nasazení:** aplikace běží na <https://pekarna.berich.cz> s demo daty (sortiment, 4 týdny historie, demo účty níže). API běží pod pm2 za Apache, web jsou statické soubory, nasazení podle [`docs/ops/nasazeni.md`](docs/ops/nasazeni.md). Lokální spuštění je popsané níže.
 
 ## Problém a co demo řeší
 
